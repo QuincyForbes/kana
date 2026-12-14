@@ -57,8 +57,11 @@ function setMode(mode, { keepFocus = false } = {}) {
   if (mode === "progress") Progress.render();
   syncHash();
   if (modeInitialized) window.scrollTo({ top: 0, behavior: "instant" });
-  /* move keyboard/screen-reader focus into the newly shown panel */
-  if (modeInitialized && !keepFocus) $("view-" + mode).focus({ preventScroll: true });
+  /* move keyboard/screen-reader focus into the newly shown panel (unless
+     the panel already focused a control, such as the quiz answer box)      */
+  const panel = $("view-" + mode);
+  if (modeInitialized && !keepFocus && panel && !panel.contains(document.activeElement))
+    panel.focus({ preventScroll: true });
   modeInitialized = true;
 }
 
@@ -71,9 +74,10 @@ function setMode(mode, { keepFocus = false } = {}) {
 if ("scrollRestoration" in history) history.scrollRestoration = "manual";
 const MODES = ["study", "quiz", "shadow", "progress"];
 const readHash = () => location.hash.slice(1).split("/").map(safeDecode);
-const [hashMode, hashArg] = readHash();
+const [hashMode, hashArg, hashSub] = readHash();
 const hashSec = hashMode === "study" ? hashArg : null;
 if (hashMode === "quiz" && hashArg) Quiz.setDeck(hashArg);
+if (hashMode === "quiz" && hashSub) Quiz.setQuizMode(hashSub);
 StudyView.render();
 StudyView.wire();
 Quiz.wire();
@@ -94,16 +98,28 @@ if (hashSec) StudyView.go(hashSec);
 setMode(MODES.includes(hashMode) ? hashMode : "study");
 updateDueBadge();
 window.addEventListener("hashchange", () => {
-  const [m, arg] = readHash();
+  const [m, arg, sub] = readHash();
   if (!MODES.includes(m)) return;
   if (m === "quiz" && arg) Quiz.setDeck(arg);
-  if (m !== currentMode || (m === "quiz" && arg)) setMode(m);
+  if (m === "quiz" && sub) Quiz.setQuizMode(sub);
+  if (m !== currentMode || (m === "quiz" && (arg || sub))) setMode(m);
   if (m === "study" && arg && arg !== StudyView.current()) StudyView.go(arg);
 });
 
 /* A second trainer tab writes the same record. Take its version instead
    of overwriting it with this tab's stale copy on the next grade.          */
 window.addEventListener("storage", (e) => {
+  if (e.key === KEYS.voice || e.key === KEYS.audio) {
+    Quiz.syncPrefs();
+    $("sh-slow").checked = Prefs.slow();
+    $("sh-male").checked = Prefs.voice() === "m";
+    return;
+  }
+  if (e.key === KEYS.confuse) {
+    Confuse.replace(store.get(KEYS.confuse));
+    if (currentMode === "progress") Progress.render();
+    return;
+  }
   if (e.key !== KEYS.progress) return;
   Srs.reload();
   updateDueBadge();

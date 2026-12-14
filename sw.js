@@ -5,14 +5,17 @@
              copy is the fallback when offline (or when the network stalls)
      assets  cache first. Every js/css URL carries ?v=N, so a new version is
              a new URL and can't be confused with the old one
-     audio   cache first, kept across versions (the clips never change).
+     audio   cache first, kept across versions. AUDIO_VERSION is bumped by hand
+             only when the clips themselves are regenerated; that drops every
+             older audio cache (progress lives in localStorage and is untouched).
              Clips are cached as they are played; the trainer's "Offline"
              panel can fetch a whole voice up front
      fonts   Google Fonts, stale-while-revalidate
 
    VERSION is bumped by tools/bump.js together with the ?v= in the pages.   */
-const VERSION = 26;
-const SHELL = `kana-shell-v${VERSION}`, AUDIO = 'kana-audio-v1', FONTS = 'kana-fonts-v1';
+const VERSION = 27;
+const AUDIO_VERSION = 2;
+const SHELL = `kana-shell-v${VERSION}`, AUDIO = `kana-audio-v${AUDIO_VERSION}`, FONTS = 'kana-fonts-v1';
 const PAGES = ['./', 'index.html', 'guide.html', 'trainer.html', 'mnemonics.html', '404.html'];
 const EXTRAS = ['manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 
@@ -34,7 +37,8 @@ self.addEventListener('install', (e) => e.waitUntil(precache().then(() => self.s
 
 self.addEventListener('activate', (e) => e.waitUntil((async () => {
   for (const key of await caches.keys())
-    if (key.startsWith('kana-shell-') && key !== SHELL) await caches.delete(key);
+    if ((key.startsWith('kana-shell-') && key !== SHELL) || (key.startsWith('kana-audio-') && key !== AUDIO))
+      await caches.delete(key);
   await self.clients.claim();
 })()));
 
@@ -48,7 +52,7 @@ async function page(req) {
       fetch(req),
       new Promise((_, no) => setTimeout(() => no(new Error('slow network')), 4000)),
     ]);
-    if (res.ok) cache.put(key, res.clone());
+    if (res.ok && !res.redirected) cache.put(key, res.clone());
     return res;
   } catch { return cached(); }
 }
@@ -74,8 +78,12 @@ async function audio(req) {
   const cache = await caches.open(AUDIO);
   let res = await cache.match(req.url);
   if (!res) {
-    res = await fetch(req.url);
-    if (res.ok && res.status === 200) cache.put(req.url, res.clone());
+    try {
+      res = await fetch(req.url);
+    } catch {
+      return Response.error();
+    }
+    if (res.ok && res.status === 200) { try { await cache.put(req.url, res.clone()); } catch {} }
     else return res;
   }
   const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.get('range') || '');
@@ -100,7 +108,10 @@ async function audio(req) {
 async function font(req) {
   const cache = await caches.open(FONTS);
   const hit = await cache.match(req);
-  const fresh = fetch(req).then((res) => { cache.put(req, res.clone()); return res; }).catch(() => null);
+  const fresh = fetch(req).then((res) => {
+    if (res.ok || res.type === 'opaque') cache.put(req, res.clone());
+    return res;
+  }).catch(() => null);
   return hit || (await fresh) || Response.error();
 }
 

@@ -195,6 +195,8 @@ const cur = (S) => S.state.current && S.state.current.id;
   S.choose(right);
   is(st.verdict.ok, false, 'a second pick cannot overwrite the answer');
   S.grade(false);
+  is(S.undo(), true, 'undo after a wrong pick succeeds');
+  is([Confuse.related(right), Object.keys(Srs.days())], [[], []], 'undo reverts the recorded mix-up and daily review count');
   /* the mix-up now shows up among the options for that character */
   Confuse.note(right, wrong);
   const again = app({ mode: 'hear', learn: false }, { [KEYS.confuse]: { [right]: { [wrong]: 3 } } });
@@ -231,6 +233,8 @@ const cur = (S) => S.state.current && S.state.current.id;
   is([S.state.mode, S.matching() ? 1 : 0, S.state.choices.length], ['match', 1, 4], 'a drill can force its own format');
   S.setDeck('Hiragana');
   is(S.state.force, null, 'and it lets go when the deck changes');
+  is(S.setMode('match'), true, 'setMode accepts valid quiz modes');
+  is(S.setMode('nope'), false, 'setMode rejects unknown modes');
 }
 
 /* ---- what the learner can already read ---- */

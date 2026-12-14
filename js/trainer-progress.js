@@ -89,8 +89,11 @@ const Progress = (() => {
     mix.hidden = !pairs.length;
     mix.onclick = () => {
       const g = Confuse.glyphs();
-      const cards = CARDS.filter((c) => c.type === "char" && Srs.record(c.id) && (g.has(c.char) || g.has(H2K[c.char] || K2H[c.char] || "")));
-      if (cards.length) { Quiz.drillCards(shuffle(cards), { mode: "match" }); setMode("quiz"); }
+      const cards = CARDS.filter((c) => c.type === "char" && (g.has(c.char) || g.has(H2K[c.char] || K2H[c.char] || "")));
+      if (!cards.length) return;
+      const mode = cards.some((c) => H2K[c.char] || K2H[c.char]) ? "match" : "hear";
+      Quiz.drillCards(shuffle(cards), { mode });
+      setMode("quiz");
     };
 
     /* keep the troublemakers as a deck of their own to come back to */

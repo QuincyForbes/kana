@@ -130,8 +130,9 @@ function practiceRecord(p, good, now) {
 function cleanProg(raw) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   const num = Number.isFinite;
-  const out = {};
+  const out = Object.create(null);
   for (const [id, r] of Object.entries(raw)) {
+    if (id === "__proto__" || id === "constructor" || id === "prototype") continue;
     if (!r || typeof r !== "object" || !num(r.b) || !num(r.d)) continue;
     const rec = { b: Math.max(0, Math.min(CONFIG.levels.length - 1, Math.round(r.b))), d: r.d,
                   s: num(r.s) ? r.s : 1, l: num(r.l) ? r.l : 0 };
@@ -142,6 +143,17 @@ function cleanProg(raw) {
       rec.lr = r.lr;
     }
     out[id] = rec;
+  }
+  return out;
+}
+
+/* Daily review counts: {"YYYY-MM-DD": count}. Keep only valid dates and positive counts. */
+function cleanDays(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const out = Object.create(null);
+  for (const [k, v] of Object.entries(raw)) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(k) || !Number.isFinite(v) || v < 1) continue;
+    out[k] = Math.round(v);
   }
   return out;
 }

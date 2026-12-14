@@ -26,7 +26,7 @@ const DATA = [
  [["お","ね","が","い","し","ま","す"],["o","ne","ga","i","shi","ma","su"],"Please — attach it to any request"],
  [["ど","う","ぞ"],["do","u","zo"],"Go ahead / here you go"],
  [["だ","い","じょ","う","ぶ","で","す"],["da","i","jo","u","bu","de","su"],"It's fine / I'm okay"],
- [["け","っ","こ","う","で","す"],["ke","~","ko","u","de","su"],"No thank you"],
+ [["け","っ","こ","う","で","す"],["ke","~","ko","u","de","su"],"No thank you — also 'that's fine / enough' in context"],
  [["し","つ","れ","い","し","ま","す"],["shi","tsu","re","i","shi","ma","su"],"Excuse me — entering or leaving a room"],
  [["お","つ","か","れ","さ","ま","で","す"],["o","tsu","ka","re","sa","ma","de","su"],"Thanks for your work — the all-purpose office greeting"]
 ]],
@@ -181,7 +181,7 @@ const DATA = [
  [["こ","れ","は","い","く","ら","で","す","か"],["ko","re","*wa","i","ku","ra","de","su","ka"],"How much is this?"],
  [["ト","イ","レ","は","ど","こ","に","あ","り","ま","す","か"],["to","i","re","*wa","do","ko","ni","a","ri","ma","su","ka"],"Where is the toilet? — the ありますか pattern"],
  [["に","ほ","ん","ご","は","た","の","し","い","で","す"],["ni","ho","n","go","*wa","ta","no","shi","i","de","su"],"Japanese is fun"],
- [["あ","し","た","も","き","ま","す","ね"],["a","shi","ta","mo","ki","ma","su","ne"],"I'll come again tomorrow, okay?"]
+ [["あ","し","た","も","き","ま","す","ね"],["a","shi","ta","mo","ki","ma","su","ne"],"I'll come tomorrow too, okay?"]
 ]],
 ["Question words","しつもん",[
  [["な","に"],["na","ni"],"What"],

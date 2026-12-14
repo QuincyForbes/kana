@@ -88,6 +88,12 @@ const Confuse = (() => {
       (data[right] ||= {})[wrong] = Math.min(999, (data[right][wrong] || 0) + 1);
       save();
     },
+    unnote(right, wrong) {
+      if (!right || !wrong || !data[right]?.[wrong]) return;
+      if (--data[right][wrong] <= 0) delete data[right][wrong];
+      if (!Object.keys(data[right]).length) delete data[right];
+      save();
+    },
     /* glyphs mixed up with g, most often first */
     related(g) {
       const seen = new Set();
@@ -132,6 +138,7 @@ const QuizSession = (() => {
   const introduced = new Set(); /* ids shown as an introduction this session */
   const undoStack = []; /* up to 20 grades deep */
   let sprint = null;    /* {count} while a 60s sprint runs — the view owns the clock */
+  let lastConfuse = null; /* [right, wrong] noted on the current card, for undo */
 
   const TRICKY_CHARS = new Set(TRICKY.flatMap((p) => p.g.flatMap((g) => [g, H2K[g] || "", K2H[g] || ""])));
   const COMPOSITE = {
@@ -159,9 +166,11 @@ const QuizSession = (() => {
   const newBudget = () => Math.max(0, settings.newn + session.bonusNew - newToday());
 
   const counterpart = (c) => H2K[c.char] || K2H[c.char] || "";
-  const pickFace = () =>
-    settings.mode === "listen" || settings.mode === "hear" ? "jp"
-    : settings.dir === "mix" ? (Math.random() < 0.5 ? "jp" : "en") : settings.dir;
+  const pickFace = () => {
+    const m = session.force || settings.mode;
+    return m === "listen" || m === "hear" || m === "match" ? "jp"
+      : settings.dir === "mix" ? (Math.random() < 0.5 ? "jp" : "en") : settings.dir;
+  };
   const listening = () => session.mode === "listen" && session.face === "jp";
   const hearing = () => session.mode === "hear" && session.current?.type === "char" && session.face === "jp";
   const matching = () => session.mode === "match" && session.current?.type === "char" && counterpart(session.current);
@@ -188,10 +197,16 @@ const QuizSession = (() => {
   /* options for a pick-one question: the right glyph, then the ones you have
      actually confused it with, then its look-alikes, then random fill       */
   const KATA = /^[ァ-ヶー]+$/;
+  const CHAR_ROM = Object.fromEntries(CARDS.filter((x) => x.type === "char").map((x) => [x.char, x.rom]));
   function makeChoices(c) {
-    const right = hearing() ? c.char : counterpart(c);
+    const hear = hearing(), right = hear ? c.char : counterpart(c);
     const kata = KATA.test(right), opts = [right];
-    const add = (g) => { if (g && opts.length < 4 && !opts.includes(g)) opts.push(g); };
+    const add = (g) => {
+      if (!g || opts.length >= 4 || opts.includes(g)) return;
+      /* in Hear mode, never offer a homophone (じ/ぢ, ず/づ, お/を) — by ear they are identical */
+      if (hear && CHAR_ROM[g] === c.rom) return;
+      opts.push(g);
+    };
     const inScript = (g) => (kata ? (K2H[g] !== undefined ? g : H2K[g]) : (H2K[g] !== undefined ? g : K2H[g]));
     Confuse.related(right).forEach(add);
     TRICKY.forEach((p) => {
@@ -213,7 +228,8 @@ const QuizSession = (() => {
     const c = session.current;
     if (!c || session.revealed || !session.choices.includes(glyph)) return;
     const right = hearing() ? c.char : counterpart(c), ok = glyph === right;
-    if (!ok) Confuse.note(right, glyph);
+    if (!ok) { Confuse.note(right, glyph); lastConfuse = [right, glyph]; }
+    else lastConfuse = null;
     reveal({ ok, got: glyph });
   }
 
@@ -246,6 +262,7 @@ const QuizSession = (() => {
     arrange();
     session.revealed = false;
     session.verdict = null;
+    lastConfuse = null;
     /* Learn, then test: a card never seen before is shown in full first and
        asked a few cards later, instead of being a question you can only
        fail. Practice drills only hold cards that already have a record.   */
@@ -306,7 +323,7 @@ const QuizSession = (() => {
     sprint = null;
     session.current = null;
     const bests = store.get(KEYS.sprint) || {};
-    const before = bests[settings.deck] || 0;
+    const before = Object.hasOwn(bests, settings.deck) ? bests[settings.deck] : 0;
     const isBest = completed && count > before;
     if (isBest) { bests[settings.deck] = count; store.set(KEYS.sprint, bests); }
     return { count, best: isBest ? count : before, isBest };
@@ -331,6 +348,8 @@ const QuizSession = (() => {
       reviewed: session.reviewed,
       correct: session.correct,
       wasNew: false,
+      day: ymd(),
+      confuse: lastConfuse,
     };
     undoStack.push(step);
     if (undoStack.length > 20) undoStack.shift();
@@ -350,6 +369,13 @@ const QuizSession = (() => {
     if (!u) return false;
     Srs.restore(u.card.id, u.prevProg);
     if (u.wasNew) addNewToday(-1);
+    if (u.confuse) Confuse.unnote(u.confuse[0], u.confuse[1]);
+    if (u.day) {
+      const days = store.get(KEYS.days) || {};
+      if (days[u.day] > 1) days[u.day]--;
+      else delete days[u.day];
+      store.set(KEYS.days, days);
+    }
     session.queue = u.queue;
     session.current = u.card;
     session.face = pickFace();
@@ -357,6 +383,7 @@ const QuizSession = (() => {
     session.revealed = false;
     session.verdict = null;
     session.intro = false;
+    lastConfuse = null;
     session.reviewed = u.reviewed;
     session.correct = u.correct;
     if (session.missed[session.missed.length - 1]?.id === u.card.id) session.missed.pop();
@@ -394,6 +421,7 @@ const QuizSession = (() => {
   /* focused drill on an explicit card list (e.g. the lapse list) */
   function drill(cards, { mode = null } = {}) {
     sprint = null;
+    undoStack.length = 0;
     session.queue = [...cards];
     session.practice = true;
     session.force = mode;
@@ -405,6 +433,7 @@ const QuizSession = (() => {
   function setDeck(name) {
     if (!isDeck(name)) return false;
     saveSettings({ deck: name });
+    undoStack.length = 0;
     session.current = null; /* the card on screen belongs to the old deck */
     session.force = null;
     session.pending = false;
@@ -417,8 +446,21 @@ const QuizSession = (() => {
   function resume() {
     if (sprint) return false;
     if (session.pending) { session.pending = false; next(); }
-    else if (session.current) { if (!session.practice) buildQueue(session.current); }
-    else { buildQueue(); next(); }
+    else if (session.current) {
+      if (!session.practice) {
+        /* keep freshly missed / re-queued cards that aren't due yet */
+        const now = Date.now();
+        const requeued = session.queue.filter((c) => {
+          const p = Srs.record(c.id);
+          return p && p.d > now && p.b === 0;
+        });
+        buildQueue(session.current);
+        requeued.forEach((c) => {
+          if (!session.queue.includes(c))
+            session.queue.splice(Math.min(CONFIG.requeueGap, session.queue.length), 0, c);
+        });
+      }
+    } else { buildQueue(); next(); }
     return true;
   }
 
@@ -437,6 +479,8 @@ const QuizSession = (() => {
     Srs.reset();
     Confuse.reset();
     store.set(KEYS.newDay, null);
+    store.set(KEYS.days, {});
+    store.set(KEYS.sprint, {});
     restart();
   }
 
@@ -444,7 +488,12 @@ const QuizSession = (() => {
     settings, state: session,
     isDeck, deckCards, counterpart, listening, hearing, matching, typedApplies, choose,
     saveSettings, buildQueue, next, reveal, learned, knowIt,
-    repick() { session.face = pickFace(); arrange(); },
+    setMode(m) {
+      if (!["flip", "type", "listen", "match", "hear", "mixed"].includes(m)) return false;
+      saveSettings({ mode: m });
+      return true;
+    },
+    repick() { session.face = sprint ? "jp" : pickFace(); arrange(); },
     sprinting: () => !!sprint, sprintCount: () => (sprint ? sprint.count : 0),
     sprintCards, nextSprintCard, startSprint, endSprint,
     grade, undo, stats, missed, unseenCount, newToday, learnMore,

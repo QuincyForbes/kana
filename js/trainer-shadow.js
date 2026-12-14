@@ -10,8 +10,8 @@
 const Shadow = (() => {
   const canRecord = !!(navigator.mediaDevices?.getUserMedia && window.MediaRecorder);
   const MAX_MS = 8000;
-  let cur = null, mine = null, recorder = null, stream = null, stopTimer = 0, done = 0, lastId = "";
-  let blocked = false, showRom = false;
+  let cur = null, mine = null, mineAudio = null, recorder = null, stream = null, stopTimer = 0, done = 0, lastId = "";
+  let blocked = false, showRom = false, starting = false, recGen = 0;
 
   /* the Study view owns the pitch switch; this view reads it off the page */
   const pitchOn = () => document.body.classList.contains("pitch");
@@ -37,39 +37,74 @@ const Shadow = (() => {
     showRom = false;
     return early;
   }
+  function stopMine() {
+    try { mineAudio?.pause(); } catch {}
+    mineAudio = null;
+  }
   function releaseMine() {
+    stopMine();
     if (mine) URL.revokeObjectURL(mine);
     mine = null;
   }
-  const listen = () => Speech.say(speechText(cur), hasClip(cur));
+  const listen = () => { stopMine(); return Speech.say(speechText(cur), hasClip(cur)); };
   const playMine = () => new Promise((res) => {
     if (!mine) return res();
+    Speech.stop();
+    stopMine();
     const a = new Audio(mine);
-    a.onended = a.onerror = res;
-    a.play().catch(res);
+    mineAudio = a;
+    a.onended = a.onpause = a.onerror = () => { if (mineAudio === a) mineAudio = null; res(); };
+    a.play().catch(() => { if (mineAudio === a) mineAudio = null; res(); });
   });
 
-  function stopRecording() {
+  function stopRecording(discard = false) {
+    if (discard) recGen++;
     clearTimeout(stopTimer);
     if (recorder && recorder.state !== "inactive") recorder.stop(); /* onstop finishes the job */
   }
   async function toggleRecord() {
     if (recorder && recorder.state === "recording") return stopRecording();
+    if (starting) return;
+    starting = true;
+    const gen = ++recGen;
     Speech.stop();
+    stopMine();
+    let s;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    } catch { blocked = true; return render(); }
+      s = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch { starting = false; blocked = true; return render(); }
+    starting = false;
+    if (gen !== recGen || !cur) {
+      s.getTracks().forEach((t) => t.stop());
+      return;
+    }
+    stream = s;
     const chunks = [];
-    recorder = new MediaRecorder(stream);
-    recorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
-    recorder.onstop = () => {
-      stream.getTracks().forEach((t) => t.stop()); /* release the microphone */
-      stream = null;
-      if (chunks.length) { releaseMine(); mine = URL.createObjectURL(new Blob(chunks, { type: recorder.mimeType })); done++; }
-      recorder = null;
-      render();
-    };
-    recorder.start();
+    let mr;
+    try {
+      mr = new MediaRecorder(stream);
+      recorder = mr;
+      mr.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+      mr.onstop = () => {
+        clearTimeout(stopTimer);
+        s.getTracks().forEach((t) => t.stop()); /* release the microphone */
+        if (stream === s) stream = null;
+        if (recorder === mr) recorder = null;
+        if (gen === recGen && cur && chunks.length) {
+          releaseMine();
+          mine = URL.createObjectURL(new Blob(chunks, { type: mr.mimeType }));
+          done++;
+        }
+        if (cur) render();
+      };
+      mr.start();
+    } catch {
+      s.getTracks().forEach((t) => t.stop());
+      if (stream === s) stream = null;
+      if (recorder === mr) recorder = null;
+      blocked = true;
+      return render();
+    }
     stopTimer = setTimeout(stopRecording, MAX_MS);
     render();
   }
@@ -105,7 +140,7 @@ const Shadow = (() => {
     $("shadow-count").textContent = done ? `${done} recording${done === 1 ? "" : "s"} this visit` : "";
   }
   function next() {
-    stopRecording();
+    stopRecording(true);
     Speech.stop();
     const early = pick();
     $("shadow-early").hidden = !early;
@@ -115,7 +150,8 @@ const Shadow = (() => {
 
   document.addEventListener("keydown", (e) => {
     if (!document.body.classList.contains("mode-shadow") || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (/^(INPUT|SELECT|TEXTAREA|BUTTON|A|SUMMARY)$/.test(e.target.tagName) && e.key === " ") return;
+    if (e.target.isContentEditable || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
+    if (/^(BUTTON|A|SUMMARY)$/.test(e.target.tagName) && (e.key === " " || e.key === "Enter")) return;
     const act = { s: listen, r: canRecord && !blocked ? toggleRecord : null, m: playMine, n: next }[e.key];
     if (act) { e.preventDefault(); act(); }
   });
@@ -132,7 +168,7 @@ const Shadow = (() => {
     start() { $("sh-slow").checked = Prefs.slow(); $("sh-male").checked = Prefs.voice() === "m"; $("sh-pitch").checked = pitchOn(); next(); },
     /* leaving: let go of the microphone and any audio */
     stop() {
-      stopRecording();
+      stopRecording(true);
       Speech.stop();
       releaseMine();
       cur = null;

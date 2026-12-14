@@ -26,7 +26,8 @@ const safeDecode = (s) => { try { return decodeURIComponent(s); } catch { return
    the browser's own Japanese voice. The voice and slow-audio preferences
    are shared with the guide (Prefs, js/store.js).                          */
 /* play the clip for `text` from the first voice dir that has it; resolves
-   to the playing Audio, or null when neither file plays                    */
+   to the playing Audio, "blocked" when autoplay is disallowed, or null when
+   neither file plays                                                        */
 function playClip(text) {
   const from = (dir) => {
     const a = new Audio(dir + encodeURIComponent(text) + ".mp3");
@@ -34,7 +35,9 @@ function playClip(text) {
     return a.play().then(() => a);
   };
   const [pref, alt] = Prefs.voiceDirs();
-  return from(pref).catch(() => from(alt)).catch(() => null);
+  return from(pref)
+    .catch((err) => (err?.name === "NotAllowedError" ? "blocked" : from(alt)))
+    .catch((err) => (err?.name === "NotAllowedError" ? "blocked" : null));
 }
 const Speech = (() => {
   const supported = "speechSynthesis" in window;
@@ -72,6 +75,7 @@ const Speech = (() => {
     stop();
     const mine = turn;
     return (clip ? playClip(text) : Promise.resolve(null)).then((a) => {
+      if (a === "blocked") return;
       if (mine !== turn) { try { a?.pause(); } catch {} return; }
       if (!a) return tts(text);
       playing = a;

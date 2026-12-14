@@ -124,7 +124,12 @@ const DeckMenu = (() => {
     draw();
     el.addEventListener("change", (e) => {
       const i = e.target.dataset.deck;
-      if (i !== undefined) toggle(Decks.list[+i].name);
+      if (i === undefined) return;
+      const d = Decks.list[+i];
+      if (!d) return;
+      toggle(d.name);
+      const badge = e.target.closest("label")?.querySelector("i");
+      if (badge) badge.textContent = d.cards.length + d.refs.length;
     });
     el.addEventListener("submit", (e) => {
       e.preventDefault();

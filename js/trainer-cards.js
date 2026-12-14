@@ -60,7 +60,7 @@ const YOU = store.get(KEYS.you) || {};
   fill("country", [], ["か", "ら", "き", "ま", "し", "た"], [], ["ka", "ra", "ki", "ma", "shi", "ta"],
     YOU.country, YOU.country ? `I'm from ${YOU.country}` : "I'm from ___");
   fill("job", [], ["で", "す"], [], ["de", "su"],
-    YOU.job, YOU.job ? `I'm ${an(YOU.job)} ${YOU.job}` : "I'm a ___ (occupation)");
+    YOU.job, YOU.job ? (/^[a-z]/i.test(YOU.job) ? `I'm ${an(YOU.job)} ${YOU.job}` : `I'm ${YOU.job}`) : "I'm a ___ (occupation)");
 })();
 
 /* glyph → card id for every kana card, so a box in a phrase can be tied to
@@ -86,7 +86,12 @@ const RESERVED_DECKS = [...COMPOSITE_DECKS, ...DECK_ORDER];
    Own cards become trainer cards here (ids from customIds: deck name +
    front text, so editing a deck keeps the record of every line whose front
    is unchanged). Collected cards — refs — are looked up by deckMembers.    */
-Decks.replace(cleanDecks(Decks.list, RESERVED_DECKS)); /* a name the guide allowed may clash here */
+{
+  const before = Decks.list.map((d) => d.name).join("\0");
+  const cleaned = cleanDecks(Decks.list, RESERVED_DECKS); /* a name the guide allowed may clash here */
+  Decks.replace(cleaned);
+  if (cleaned.map((d) => d.name).join("\0") !== before) store.set(KEYS.custom, cleaned);
+}
 const Custom = {
   get decks() { return Decks.list; },
   set decks(next) { Decks.replace(next); },
@@ -110,14 +115,38 @@ const Custom = {
       return { f, r: "", m: (parts[1] || "").trim() };
     }).filter(Boolean);
   },
-  toCSV(d) { return d.cards.map((c) => [c.f, c.r, c.m].join(", ")).join("\n"); },
+  toCSV(d, includeRefs = false) {
+    const lines = d.cards.map((c) => [c.f, c.r, c.m].join(", "));
+    if (includeRefs && d.refs?.length) {
+      const want = new Set(d.refs);
+      CARDS.forEach((c) => {
+        if (!want.has(c.id)) return;
+        const r = c.type === "kanji" ? c.furi : c.type === "phrase" ? c.kana.join("") : c.type === "custom" ? c.reading : c.char;
+        lines.push([cardJp(c), r, cardGloss(c)].join(", "));
+      });
+    }
+    return lines.join("\n");
+  },
   /* replace a deck's own cards (the CSV editor); what it has collected stays */
   upsert(name, cards) {
     const old = Decks.get(name);
     if (old) old.cards = cards; else Decks.list.push({ name, cards, refs: [] });
     this.commit();
   },
-  remove(i) { Decks.list.splice(i, 1); this.commit(); },
+  remove(i) {
+    const [removed] = Decks.list.splice(i, 1);
+    if (removed) {
+      const prog = store.get(KEYS.progress);
+      if (prog && typeof prog === "object" && !Array.isArray(prog)) {
+        let changed = false;
+        for (const id of customIds(removed)) {
+          if (Object.hasOwn(prog, id)) { delete prog[id]; changed = true; }
+        }
+        if (changed) store.set(KEYS.progress, prog);
+      }
+    }
+    this.commit();
+  },
 };
 Custom.decks.forEach((d) => { CARDS.push(...Custom.cardsOf(d)); DECK_ORDER.push(d.name); });
 /* a deck started from the "add to a deck" menu appears without a reload */

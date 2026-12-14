@@ -3,7 +3,7 @@
 //   node tools/test-trainer.mjs
 import { loadApp, checker } from './load-app.mjs';
 
-const { CONFIG, FSRS, levelOf, numToRomaji, numNorm, nextRecord, practiceRecord, cleanProg, migrateIds, streakOf, ymd,
+const { CONFIG, FSRS, levelOf, numToRomaji, numNorm, nextRecord, practiceRecord, cleanProg, cleanDays, migrateIds, streakOf, ymd,
         customIds, cleanDecks, kanaToRomaji, LEGACY_IDS, pitchPattern, pitchLabel } = loadApp();
 const { is, done } = checker();
 
@@ -150,5 +150,14 @@ const shape = (a, n) => pitchPattern(a, n).map((m) => (m.hi ? 'H' : 'L') + (m.dr
 is([shape(0, 4), shape(1, 4), shape(2, 4), shape(3, 4), shape(4, 4)], ['LHHH', 'H↓LLL', 'LH↓LL', 'LHH↓L', 'LHHH↓'], 'accent number to high/low pattern');
 is([shape(0, 1), shape(1, 1), shape(1, 2)], ['L', 'H↓', 'H↓L'], 'one- and two-mora words');
 is([pitchLabel(0), pitchLabel(1), pitchLabel(3)], ['flat — no fall', 'falls after the first mora', 'falls after mora 3'], 'labels');
+
+/* cleanProg & cleanDays ignore prototype-polluting or malformed keys */
+{
+  const parsed = JSON.parse('{"__proto__":{"b":1,"d":1},"constructor":{"b":1,"d":1},"hg-あ":{"b":1,"d":1}}');
+  const cleaned = cleanProg(parsed);
+  is(Object.keys(cleaned), ['hg-あ'], 'cleanProg drops __proto__ and constructor keys');
+  is(Object.getPrototypeOf(cleaned), null, 'cleanProg returns a null-prototype map');
+  is(cleanDays({ '2026-08-15': 12, 'bad': 5, '2026-08-16': 0, '2026-08-17': 'x' }), { '2026-08-15': 12 }, 'cleanDays keeps valid dates with positive counts');
+}
 
 done();

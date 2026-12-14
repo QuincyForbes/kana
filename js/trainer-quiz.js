@@ -305,17 +305,17 @@ const Quiz = (() => {
        dropping back into the review queue                                  */
     const saveSettings = () => S.saveSettings({
       deck: $("qdeck").value, dir: $("qdir").value, mode: $("qmode").value,
-      newn: Math.max(0, +$("qnewn").value || 0), speak: $("qspeak").checked, learn: $("qlearn").checked,
+      newn: Math.min(50, Math.max(0, +$("qnewn").value || 0)), speak: $("qspeak").checked, learn: $("qlearn").checked,
     });
     const onChange = {
       qdeck: () => {
-        if (!S.sprinting()) return deal();
+        if (!S.sprinting()) { S.setDeck($("qdeck").value); return deal(); }
         if (!S.sprintCards().length) return stopSprint(false);
         S.nextSprintCard();
         render();
       },
       qdir: () => { if (!S.sprinting()) S.repick(); render(); },
-      qmode: () => { if (!S.sprinting()) S.repick(); render(); },
+      qmode: () => { S.repick(); render(); },
       qnewn: () => {
         if (S.sprinting()) return;
         S.buildQueue(session.current);
@@ -362,7 +362,8 @@ const Quiz = (() => {
     on("qslow", "change", () => Prefs.setSlow($("qslow").checked));
 
     on("qexport", "click", () => {
-      const payload = { v: 3, when: new Date().toISOString(), prog: Srs.all(), custom: Custom.decks, confuse: Confuse.all() };
+      const payload = { v: 4, when: new Date().toISOString(), prog: Srs.all(), custom: Custom.decks,
+        confuse: Confuse.all(), days: Srs.days(), you: store.get(KEYS.you) || {} };
       download("kana-trainer-progress.json", JSON.stringify(payload, null, 1), "application/json");
       toast("Backup saved to your downloads");
     });
@@ -387,7 +388,17 @@ const Quiz = (() => {
         if (decks) Custom.decks = decks; /* first: old custom ids migrate through the file's decks */
         Srs.replace(prog);
         if (j.confuse) Confuse.replace(j.confuse);
+        if (j.days) store.set(KEYS.days, cleanDays(j.days));
+        let youChanged = false;
+        if (j.you && typeof j.you === "object" && !Array.isArray(j.you)) {
+          const cleanYou = {};
+          for (const k of ["name", "country", "job"]) if (typeof j.you[k] === "string" && j.you[k].trim()) cleanYou[k] = j.you[k].trim();
+          const prevYou = store.get(KEYS.you) || {};
+          youChanged = JSON.stringify(cleanYou) !== JSON.stringify(prevYou);
+          store.set(KEYS.you, cleanYou);
+        }
         if (decks) { toast.afterReload(`Imported ${what}`); return Custom.commit(); } /* decks changed the card list — reloads */
+        if (youChanged) { toast.afterReload(`Imported ${what}`); return location.reload(); }
         toast(`Imported ${what}`);
         if (S.sprinting()) stopSprint(false, false);
         S.restart();
@@ -427,14 +438,20 @@ const Quiz = (() => {
     on("md-import", "click", () => {
       const name = $("md-name").value.trim();
       const cards = Custom.parse($("md-csv").value);
-      if (!name || !cards.length) { alert("Give the deck a name and at least one line: front, reading, meaning"); return; }
+      const existing = Decks.get(name);
+      if (!name || (!cards.length && !existing?.refs.length)) {
+        alert("Give the deck a name and at least one line: front, reading, meaning");
+        return;
+      }
       if (RESERVED_DECKS.includes(name)) { alert(`"${name}" is one of the built-in decks — pick another name.`); return; }
-      toast.afterReload(`Saved "${name}" — ${cards.length} card${cards.length === 1 ? "" : "s"}`);
+      const total = cards.length + (existing?.refs.length || 0);
+      toast.afterReload(`Saved "${name}" — ${total} card${total === 1 ? "" : "s"}`);
       Custom.upsert(name, cards);
     });
     on("md-load", "click", () => $("md-fileinput").click());
     on("md-fileinput", "change", (e) => {
       const f = e.target.files[0];
+      e.target.value = "";
       if (f) f.text().then((txt) => {
         $("md-csv").value = txt;
         if (!$("md-name").value) $("md-name").value = f.name.replace(/\.[^.]+$/, "");
@@ -459,6 +476,8 @@ const Quiz = (() => {
         $("md-name").value = d.name;
         $("md-csv").value = Custom.toCSV(d);
         mdCount();
+        if (!d.cards.length && d.refs.length)
+          $("md-count").textContent = `${d.refs.length} collected card${d.refs.length === 1 ? "" : "s"} — add lines above, or uncheck via ＋ on any card`;
         $("mydecks").open = true;
         $("md-csv").focus();
         return;
@@ -466,7 +485,7 @@ const Quiz = (() => {
       const dl = act("dldeck");
       if (dl !== null) {
         const d = Custom.decks[dl];
-        download(d.name + ".csv", Custom.toCSV(d), "text/csv");
+        download(d.name + ".csv", Custom.toCSV(d, true), "text/csv");
       }
     });
 
@@ -477,6 +496,18 @@ const Quiz = (() => {
     const showSaved = () =>
       offStatus(savedVoices()[Prefs.voice()] ? `${Prefs.voice() === "m" ? "male" : "female"} voice saved ✓` : "");
     showSaved();
+    /* the audio cache can be dropped under us (sw.js AUDIO_VERSION bump, or the browser
+       clearing site data); forget a "saved" voice whose clips are no longer cached */
+    const verifySavedVoices = async () => {
+      if (!("caches" in window)) return;
+      const saved = savedVoices();
+      for (const [v, dir] of [["f", "audio/ja/"], ["m", "audio/ja-m/"]]) {
+        if (saved[v] && !(await caches.match(dir + encodeURIComponent("あ") + ".mp3"))) delete saved[v];
+      }
+      if (Object.keys(saved).length !== Object.keys(savedVoices()).length) { store.set(KEYS.offline, saved); showSaved(); }
+    };
+    verifySavedVoices();
+    navigator.serviceWorker?.addEventListener("controllerchange", verifySavedVoices);
     on("qvoice", "change", showSaved);
     on("off-save", "click", async () => {
       if (!("caches" in window) || !navigator.serviceWorker?.controller) {
@@ -521,13 +552,24 @@ const Quiz = (() => {
 
   /* ignores names that aren't decks — the hash can ask for anything */
   function setDeck(name) {
+    if (!S.isDeck(name)) return;
+    if (S.sprinting()) stopSprint(false, false);
     if (S.setDeck(name)) $("qdeck").value = name;
+  }
+  function setQuizMode(m) {
+    if (S.setMode(m)) $("qmode").value = m;
+  }
+  function syncPrefs() {
+    $("qvoice").checked = Prefs.voice() === "m";
+    $("qslow").checked = Prefs.slow();
+    const saved = store.get(KEYS.offline) || {};
+    $("off-status").textContent = saved[Prefs.voice()] ? `${Prefs.voice() === "m" ? "male" : "female"} voice saved ✓` : "";
   }
 
   return {
-    wire, drillCards, setDeck,
+    wire, drillCards, setDeck, setQuizMode, syncPrefs,
     /* entering the Quiz tab */
-    start() { if (S.resume()) show(); },
+    start() { syncPrefs(); if (S.resume()) show(); },
     /* leaving the Quiz tab abandons a running sprint */
     leave() { if (S.sprinting()) stopSprint(false, false); },
     /* another tab changed the record: refresh the counts, keep the card */

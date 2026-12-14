@@ -83,35 +83,65 @@ document.addEventListener('click', e=>{
 
 /* ---- record & compare: your voice, then the native clip ---- */
 const Rec = {
-  mr: null, url: null,
+  mr: null, url: null, audio: null, gen: 0, starting: false,
+  stop(discard = false){
+    if(discard) this.gen++;
+    try{ this.audio?.pause(); }catch{}
+    this.audio = null;
+    if(this.mr && this.mr.state !== 'inactive') this.mr.stop();
+  },
   async toggle(btn){
-    if(this.mr && this.mr.state === 'recording'){ this.mr.stop(); return; }
+    if(this.mr && this.mr.state === 'recording'){ this.stop(false); return; }
+    if(this.starting) return;
     if(!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder){
       btn.disabled = true; btn.title = 'Recording is not supported in this browser'; return;
     }
+    this.starting = true;
+    const gen = ++this.gen;
+    let stream;
     try{
-      const stream = await navigator.mediaDevices.getUserMedia({audio: true});
-      const chunks = [];
-      this.mr = new MediaRecorder(stream);
-      this.mr.ondataavailable = e => chunks.push(e.data);
-      this.mr.onstop = () => {
+      stream = await navigator.mediaDevices.getUserMedia({audio: true});
+    }catch{
+      this.starting = false;
+      btn.disabled = true; btn.title = 'Microphone permission was denied';
+      return;
+    }
+    this.starting = false;
+    if(gen !== this.gen){
+      stream.getTracks().forEach(t => t.stop());
+      return;
+    }
+    const chunks = [];
+    let mr;
+    try{
+      mr = new MediaRecorder(stream);
+      this.mr = mr;
+      mr.ondataavailable = e => { if(e.data.size) chunks.push(e.data); };
+      mr.onstop = () => {
         stream.getTracks().forEach(t => t.stop());
-        if(this.url) URL.revokeObjectURL(this.url);
-        this.url = URL.createObjectURL(new Blob(chunks, {type: this.mr.mimeType || 'audio/webm'}));
+        if(this.mr === mr) this.mr = null;
         btn.classList.remove('rec');
+        if(gen !== this.gen || !chunks.length) return;
+        if(this.url) URL.revokeObjectURL(this.url);
+        this.url = URL.createObjectURL(new Blob(chunks, {type: mr.mimeType || 'audio/webm'}));
         const p = document.querySelector('[data-rec-play]');
         if(p) p.hidden = false;
       };
-      this.mr.start();
+      mr.start();
       btn.classList.add('rec');
     }catch{
-      btn.disabled = true; btn.title = 'Microphone permission was denied';
+      stream.getTracks().forEach(t => t.stop());
+      if(this.mr === mr) this.mr = null;
+      btn.disabled = true; btn.title = 'Recording failed in this browser';
     }
   },
   compare(key, btn){
     if(!this.url) return;
+    try{ this.audio?.pause(); }catch{}
     const mine = new Audio(this.url);
-    mine.onended = () => play(key, btn);
+    this.audio = mine;
+    mine.onended = () => { if(this.audio === mine) this.audio = null; play(key, btn); };
+    mine.onerror = () => { if(this.audio === mine) this.audio = null; };
     mine.play().catch(()=>{});
     flash(btn, 400);
   },
@@ -144,6 +174,7 @@ function buildGrid(){
       if(!c){ grid.appendChild(Object.assign(document.createElement('div'),{className:'empty'})); return; }
       const b=document.createElement('button');
       b.className='sq k-cell' + stateOf(c); b.type='button';
+      b.dataset.r = c.r;
       b.setAttribute('aria-current', c===current ? 'true':'false');
       b.setAttribute('aria-label', c.d);
       let inner='';
@@ -151,10 +182,14 @@ function buildGrid(){
       if(mode==='both'||mode==='kata') inner+=`<span class="gk" lang="ja">${c.k}</span>`;
       inner+=`<span class="gr">${c.d}</span>`;
       b.innerHTML=inner;
-      b.addEventListener('click',()=>{current=c;buildGrid();renderDetail();openDetail();play(c.r);});
+      b.addEventListener('click',()=>{current=c;syncCurrent();renderDetail();openDetail();play(c.r);});
       grid.appendChild(b);
     });
   });
+}
+function syncCurrent(){
+  grid.querySelectorAll('.k-cell').forEach(b =>
+    b.setAttribute('aria-current', b.dataset.r === current.r ? 'true' : 'false'));
 }
 
 const detail=document.getElementById('detail');
@@ -165,9 +200,11 @@ function openDetail(){
   if(detailModal && !detailModal.open) detailModal.showModal();
 }
 function navDetail(d){
+  DeckMenu.close();
+  Rec.stop(true);
   const i = flat.indexOf(current);
   current = flat[(i + d + flat.length) % flat.length];
-  buildGrid(); renderDetail(); play(current.r);
+  syncCurrent(); renderDetail(); play(current.r);
 }
 if(detailModal){
   document.getElementById('detail-close').addEventListener('click', ()=>detailModal.close());
@@ -175,6 +212,7 @@ if(detailModal){
   document.getElementById('detail-next').addEventListener('click', ()=>navDetail(1));
   document.addEventListener('keydown', e=>{
     if(!detailModal.open) return;
+    if(e.target.closest?.('.deckmenu') || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
     if(e.key==='ArrowLeft'){ e.preventDefault(); navDetail(-1); }
     if(e.key==='ArrowRight'){ e.preventDefault(); navDetail(1); }
   });
@@ -182,6 +220,7 @@ if(detailModal){
     if(e.target === detailModal) detailModal.close(); /* backdrop click */
   });
   detailModal.addEventListener('close', ()=>{
+    Rec.stop(true);
     try{ speechSynthesis.cancel(); }catch{}
   });
 }
@@ -265,6 +304,7 @@ const Trace = {
     cv.addEventListener('pointerdown', e => { drawing = true; cv.setPointerCapture(e.pointerId); ctx.beginPath(); ctx.moveTo(...pos(e)); e.preventDefault(); });
     cv.addEventListener('pointermove', e => { if(drawing){ ctx.lineTo(...pos(e)); ctx.stroke(); } });
     cv.addEventListener('pointerup', () => drawing = false);
+    cv.addEventListener('pointercancel', () => drawing = false);
     cv.style.touchAction = 'none';
     document.getElementById('trace-clear').onclick = () => {
       paint();
@@ -365,12 +405,14 @@ document.getElementById('tricky-cards').innerHTML = TRICKY.map(t=>`
 /* PAIRS (the word list) lives in js/guide-words.js so tools/gen_texts.js
    picks the words up for audio generation. */
 const Pairs = {
-  pair: null, answer: null, right: 0, seen: 0,
+  pair: null, answer: null, right: 0, seen: 0, timer: 0,
   els: { choices: document.getElementById('pair-choices'),
          verdict: document.getElementById('pair-verdict'),
          play: document.getElementById('pair-play'),
          score: document.getElementById('pair-score') },
+  stop(){ clearTimeout(this.timer); this.timer = 0; },
   next(){
+    this.stop();
     this.pair = PAIRS[Math.floor(Math.random()*PAIRS.length)];
     this.answer = this.pair[Math.floor(Math.random()*2)];
     this.els.choices.innerHTML = this.pair.map((w,i) =>
@@ -387,7 +429,8 @@ const Pairs = {
       : `<span class="no">It was <b lang="ja">${this.answer[0]}</b> (${this.answer[1]}) — listen for the extra beat</span>`;
     this.els.score.textContent = `${this.right} / ${this.seen}`;
     this.pair = null;
-    setTimeout(()=>this.next(), ok ? 1100 : 2400);
+    this.stop();
+    this.timer = setTimeout(()=>this.next(), ok ? 1100 : 2400);
   },
 };
 if(Pairs.els.play){
@@ -416,6 +459,7 @@ window.addEventListener('load', () => window.scrollTo({top: 0, behavior: 'instan
 
 function setPanel(id, updateHash = true){
   if(!PANELS.includes(id)) return;
+  if(panel === 'pron' && id !== 'pron') Pairs.stop();
   panel = id;
   store.setRaw(KEYS.guidePanel, id);
   PANELS.forEach(p => { document.getElementById(p).hidden = p !== id; });
@@ -453,6 +497,11 @@ window.addEventListener('hashchange', () => {
   if(applyCharHash()) return;
   const id = panelFromHash();
   if(PANELS.includes(id) && id !== panel) setPanel(id, false);
+});
+window.addEventListener('storage', (e) => {
+  if(e.key === KEYS.progress) buildGrid();
+  if(e.key === KEYS.voice) voiceBtn.setAttribute('aria-pressed', String(voicePref() === 'm'));
+  if(e.key === KEYS.audio){ slowAudio = Prefs.slow(); slowBtn.setAttribute('aria-pressed', String(slowAudio)); }
 });
 
 document.querySelectorAll('.jp,.ex,.beat,.mini td:first-child,h1 .jp').forEach(e=>e.setAttribute('lang','ja'));

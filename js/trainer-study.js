@@ -257,6 +257,7 @@ const StudyView = (() => {
     }
 
     function setSec(id) {
+      Player.stop();
       sec = sections.some((s) => s.id === id) ? id : "all";
       store.set(KEYS.studySec, sec);
       if (sec !== "all" && !seenSec[sec]) { seenSec[sec] = 1; store.set(KEYS.seenSec, seenSec); }
