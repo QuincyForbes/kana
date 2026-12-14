@@ -12,13 +12,13 @@
 <meta name="theme-color" content="#F2F3EE" data-light="#F2F3EE" data-dark="#141814">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<script src="js/theme.js?v=27"></script>
+<script src="js/theme.js?v=28"></script>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='85'%3Eア%3C/text%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&family=Zen+Old+Mincho:wght@600;900&family=Shippori+Mincho:wght@500;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/trainer.css?v=27">
-<link rel="stylesheet" href="css/site.css?v=27">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&family=Zen+Old+Mincho:wght@600;900&family=Shippori+Mincho:wght@500;700&family=Klee+One:wght@400;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/trainer.css?v=28">
+<link rel="stylesheet" href="css/site.css?v=28">
 </head>
 <body class="has-bottomnav">
 <a class="skip" href="#view-study">Skip to content</a>
@@ -38,6 +38,7 @@
       <button class="tog" id="tM" aria-pressed="true">Meaning</button>
       <button class="tog" id="tF" aria-pressed="true" title="Hide the romaji under characters you have learned — hover or tap the meaning to peek">Fade learned</button>
       <button class="tog" id="tP" aria-pressed="false" title="Pitch accent: a line over the high syllables, a tick where the pitch falls">Pitch</button>
+      <button class="tog" id="tK" aria-pressed="false" title="Show natural kanji with furigana above phrases">Kanji</button>
       <button class="tog" id="tD" aria-pressed="false" title="Only phrases made entirely of characters you have learned">Readable now</button>
       <span class="search"><input id="q" type="search" placeholder="Search — &ldquo;please&rdquo;, &ldquo;train&rdquo;, ku&hellip;" title="Search every phrase and kanji — press / to jump here" aria-label="Search all study items"><button id="q-clear" type="button" aria-label="Clear search" hidden>×</button></span>
       <span id="count"></span>
@@ -93,6 +94,7 @@
         <option value="listen">Listen &amp; type</option>
         <option value="match">Match ひらがな ↔ カタカナ</option>
         <option value="hear">Listen &amp; pick the kana</option>
+        <option value="cloze">Fill in the particle</option>
         <option value="mixed">Mixed — a different format each time</option>
       </select></label>
       <button id="qopts-btn" type="button" class="ghostbtn" aria-expanded="false" aria-controls="qopts">Options</button>
@@ -109,7 +111,10 @@
         <label title="Show each new card in full before it is asked"><input type="checkbox" id="qlearn" checked> introduce new cards first</label>
         <label><input type="checkbox" id="qspeak" checked> speak on reveal</label>
         <label><input type="checkbox" id="qvoice"> male voice</label>
+        <label title="Alternate between the female and male voices per clip"><input type="checkbox" id="qrand"> random voice</label>
         <label><input type="checkbox" id="qslow"> slow audio</label>
+        <label title="Cycle Gothic, Mincho and handwritten fonts on each card"><input type="checkbox" id="qfonts"> vary fonts</label>
+        <label title="Show natural kanji with hidden furigana on phrase cards"><input type="checkbox" id="qkanji"> kanji on phrases</label>
       </span>
     </div>
 
@@ -180,6 +185,7 @@
     <div class="shopts">
       <label><input type="checkbox" id="sh-slow"> slow audio</label>
       <label><input type="checkbox" id="sh-male"> male voice</label>
+      <label><input type="checkbox" id="sh-rand"> random voice</label>
       <label><input type="checkbox" id="sh-pitch"> show pitch</label>
       <span class="mdcount" id="shadow-count"></span>
     </div>
@@ -213,22 +219,24 @@
   <button class="tab" role="tab" data-mode="progress" aria-controls="view-progress" aria-selected="false" tabindex="-1">Progress</button>
 </div>
 
-<script src="js/site.js?v=27"></script>
-<script src="js/store.js?v=27"></script>
-<script src="js/srs.js?v=27"></script>
-<script src="js/kana-data.js?v=27"></script>
-<script src="js/pitch-data.js?v=27"></script>
-<script src="js/trainer-data.js?v=27"></script>
-<script src="js/legacy-ids.js?v=27"></script>
-<script src="js/decks.js?v=27"></script>
-<script src="js/trainer-romaji.js?v=27"></script>
-<script src="js/trainer-cards.js?v=27"></script>
-<script src="js/trainer-session.js?v=27"></script>
-<script src="js/trainer-ui.js?v=27"></script>
-<script src="js/trainer-study.js?v=27"></script>
-<script src="js/trainer-quiz.js?v=27"></script>
-<script src="js/trainer-progress.js?v=27"></script>
-<script src="js/trainer-shadow.js?v=27"></script>
-<script src="js/trainer.js?v=27"></script>
+<script src="js/site.js?v=28"></script>
+<script src="js/store.js?v=28"></script>
+<script src="js/srs.js?v=28"></script>
+<script src="js/kana-data.js?v=28"></script>
+<script src="js/pitch-data.js?v=28"></script>
+<script src="js/phrase-kanji.js?v=28"></script>
+<script src="js/trainer-data.js?v=28"></script>
+<script src="js/legacy-ids.js?v=28"></script>
+<script src="js/decks.js?v=28"></script>
+<script src="js/trainer-romaji.js?v=28"></script>
+<script src="js/trainer-cards.js?v=28"></script>
+<script src="js/trainer-session.js?v=28"></script>
+<script src="js/trainer-ui.js?v=28"></script>
+<script src="js/trainer-study.js?v=28"></script>
+<script src="js/trainer-panels.js?v=28"></script>
+<script src="js/trainer-quiz.js?v=28"></script>
+<script src="js/trainer-progress.js?v=28"></script>
+<script src="js/trainer-shadow.js?v=28"></script>
+<script src="js/trainer.js?v=28"></script>
 </body>
 </html>

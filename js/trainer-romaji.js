@@ -60,11 +60,17 @@ const aliasize = (s) => s.replace(ALIAS_RX, (m) => ALIAS_MAP[m]);
 const kataToHira = (s) => s.replace(/[ァ-ヶ]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0x60));
 const kanaNorm = (s) => kataToHira(String(s).replace(/[\s・、。・]/g, ""));
 const expectedKana = (c) => (c.type === "phrase" ? c.kana.join("") : c.type === "kanji" ? c.furi : c.type === "custom" ? (c.reading || c.front) : c.char);
+const phraseKanjiText = (c) =>
+  (c.type === "phrase" && typeof PHRASE_KANJI !== "undefined" && PHRASE_KANJI[c.id]
+    ? PHRASE_KANJI[c.id].map((s) => s[0]).join("") : "");
 
 function checkTyped(input, card) {
   const raw = String(input).trim();
   if (/[぀-ヿ一-鿿]/.test(raw)) {
-    if (card.type === "kanji" && raw.replace(/\s/g, "") === card.kanji) return true;
+    const clean = raw.replace(/\s/g, "");
+    if (card.type === "kanji" && clean === card.kanji) return true;
+    const pk = phraseKanjiText(card);
+    if (pk && clean === pk) return true;
     return kanaNorm(raw) === kanaNorm(expectedKana(card));
   }
   const inP = pre(raw);

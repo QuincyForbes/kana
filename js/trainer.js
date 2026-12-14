@@ -111,8 +111,7 @@ window.addEventListener("hashchange", () => {
 window.addEventListener("storage", (e) => {
   if (e.key === KEYS.voice || e.key === KEYS.audio) {
     Quiz.syncPrefs();
-    $("sh-slow").checked = Prefs.slow();
-    $("sh-male").checked = Prefs.voice() === "m";
+    syncAudioChecks("sh-male", "sh-rand", "sh-slow");
     return;
   }
   if (e.key === KEYS.confuse) {

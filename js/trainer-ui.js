@@ -19,6 +19,21 @@ const toast = (msg) => window.kanaToast?.(msg);
 toast.afterReload = (msg) => window.kanaToast?.afterReload(msg);
 /* a hand-edited hash can hold a bare % — never let that take the page down */
 const safeDecode = (s) => { try { return decodeURIComponent(s); } catch { return s; } };
+/* render PHRASE_KANJI segments as <ruby> HTML; null when the phrase has none */
+const renderPhraseRuby = (id, hideRt = false) => {
+  const segs = typeof PHRASE_KANJI !== "undefined" ? PHRASE_KANJI[id] : null;
+  if (!segs) return null;
+  return segs.map((s) =>
+    (s.length > 1 ? `<ruby>${esc(s[0])}<rt${hideRt ? ' class="qhide"' : ""}>${esc(s[1])}</rt></ruby>` : esc(s[0]))
+  ).join("");
+};
+/* keep voice / random-voice / slow checkboxes in step with Prefs */
+const syncAudioChecks = (voiceId, randId, slowId) => {
+  $(voiceId).checked = Prefs.voice() === "m";
+  $(voiceId).disabled = Prefs.randVoice();
+  $(randId).checked = Prefs.randVoice();
+  $(slowId).checked = Prefs.slow();
+};
 
 /* ------------------------------ Speech ---------------------------------- */
 /* Local neural-TTS clips first — audio/ja/ is Nanami (female), audio/ja-m/
@@ -34,7 +49,7 @@ function playClip(text) {
     a.playbackRate = Prefs.slow() ? 0.75 : 1;
     return a.play().then(() => a);
   };
-  const [pref, alt] = Prefs.voiceDirs();
+  const [pref, alt] = Prefs.voiceDirs(true);
   return from(pref)
     .catch((err) => (err?.name === "NotAllowedError" ? "blocked" : from(alt)))
     .catch((err) => (err?.name === "NotAllowedError" ? "blocked" : null));

@@ -234,7 +234,35 @@ const cur = (S) => S.state.current && S.state.current.id;
   S.setDeck('Hiragana');
   is(S.state.force, null, 'and it lets go when the deck changes');
   is(S.setMode('match'), true, 'setMode accepts valid quiz modes');
+  is(S.setMode('cloze'), true, 'setMode accepts cloze');
   is(S.setMode('nope'), false, 'setMode rejects unknown modes');
+}
+
+/* ---- cloze mode, vary fonts, and kanji phrase typing ---- */
+{
+  const { QuizSession: S, CARDS, checkTyped, Prefs } = app({ deck: 'Basic grammar', mode: 'cloze', learn: false, fonts: true });
+  S.resume();
+  const st = S.state;
+  is([st.mode, S.clozing(), st.choices.length, st.choices.includes(S.clozeOf(st.current)[1])], ['cloze', true, 4, true],
+     'cloze mode: offers 4 particle choices including the right one');
+  is(['gothic', 'mincho', 'hand'].includes(st.font), true, 'vary fonts picks a font style per card');
+  const right = S.clozeOf(st.current)[1];
+  S.choose(right);
+  is([st.revealed, st.verdict.ok], [true, true], 'picking the right particle marks correct');
+  /* banned particles never appear as distractors */
+  const eigo = CARDS.find((c) => c.id === 'p:えいごをはなせますか');
+  for (let i = 0; i < 20; i++) {
+    st.current = eigo; st.revealed = false; S.repick();
+    if (st.choices.includes('が') || st.choices.includes('は')) throw new Error('banned particle offered');
+  }
+  is(true, true, 'cloze excludes ambiguous banned particles from distractors');
+  const prevMode = st.mode, prevChoices = [...st.choices];
+  S.repickFont();
+  is([st.mode, st.choices], [prevMode, prevChoices], 'repickFont does not re-roll mode or choices');
+  const tokyo = CARDS.find((c) => c.id === 'p:とうきょうにいきます');
+  is(checkTyped('東京に行きます', tokyo), true, 'typing the kanji form of a phrase is accepted');
+  Prefs.setRandVoice(true);
+  is([Prefs.randVoice(), Prefs.voiceDirs(false)[0]], [true, 'audio/ja/'], 'random voice persists while deterministic voiceDirs stays stable');
 }
 
 /* ---- what the learner can already read ---- */

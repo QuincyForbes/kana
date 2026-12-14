@@ -272,7 +272,17 @@ body.sprinting .qstats #sprint-box b:first-child{color:var(--shu);font-size:15px
 .qlearn{margin:0 0 4px;font-size:12.5px;color:var(--muted)}
 .qkana{font-family:var(--mincho);font-size:clamp(30px,7vw,44px);line-height:1.3;margin:14px 0 4px}
 .qkana.big{font-size:clamp(58px,13vw,84px)}
+.qkana.font-gothic{font-family:var(--gothic)}
+.qkana.font-mincho{font-family:var(--mincho)}
+.qkana.font-hand{font-family:"Klee One","Yu Kyo","Hiragino Maru Gothic ProN",var(--mincho)}
 .qkana ruby rt{font-size:12px;color:var(--shu);font-family:var(--gothic)}
+.qblank{display:inline-block;min-width:1.4em;padding:0 6px;margin:0 3px;border-bottom:2.5px dashed var(--shu);color:var(--shu);font-weight:700}
+.qblank.filled{border-bottom-style:solid;background:color-mix(in srgb,var(--shu) 12%,transparent);border-radius:3px}
+.qfont-tag{display:inline-block;margin-left:8px;font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);vertical-align:middle}
+.kline{display:none;font-family:var(--mincho);font-size:18px;line-height:1.6;margin:4px 0 2px;color:var(--ink)}
+body.kanji-on .kline{display:block}
+.kline ruby rt{font-family:var(--gothic);font-size:10.5px;color:var(--shu);letter-spacing:.06em}
+body.no-r .kline rt{visibility:hidden}
 .qmean{font-size:19px;margin:18px 0 4px}
 .qrom{font-family:var(--mono);font-size:14px;color:var(--muted);margin:8px 0 0}
 .qhide{visibility:hidden}

@@ -158,14 +158,14 @@ const Shadow = (() => {
 
   return {
     wire() {
-      $("sh-slow").checked = Prefs.slow();
-      $("sh-male").checked = Prefs.voice() === "m";
+      syncAudioChecks("sh-male", "sh-rand", "sh-slow");
       on("sh-slow", "change", () => Prefs.setSlow($("sh-slow").checked));
       on("sh-male", "change", () => Prefs.setVoice($("sh-male").checked ? "m" : "f"));
+      on("sh-rand", "change", () => { Prefs.setRandVoice($("sh-rand").checked); $("sh-male").disabled = Prefs.randVoice(); });
       on("sh-pitch", "change", () => { $("tP").click(); if (pitchOn() && cur && !PITCH[cur.id]) next(); else render(); });
     },
     /* entering the view: a fresh phrase, said once so the ear has it */
-    start() { $("sh-slow").checked = Prefs.slow(); $("sh-male").checked = Prefs.voice() === "m"; $("sh-pitch").checked = pitchOn(); next(); },
+    start() { syncAudioChecks("sh-male", "sh-rand", "sh-slow"); $("sh-pitch").checked = pitchOn(); next(); },
     /* leaving: let go of the microphone and any audio */
     stop() {
       stopRecording(true);

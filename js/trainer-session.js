@@ -122,8 +122,8 @@ const Confuse = (() => {
    card in play, grading, undo, the daily new-card allowance and the sprint.
    The view (js/trainer-quiz.js) calls in, then draws whatever state it finds. */
 const QuizSession = (() => {
-  const DEFAULTS = { deck: "All decks", dir: "jp", mode: "flip", newn: 10, speak: true, learn: true };
-  /* modes: flip · type · listen · match · hear (hear a sound, pick its kana) · mixed */
+  const DEFAULTS = { deck: "All decks", dir: "jp", mode: "flip", newn: 10, speak: true, learn: true, fonts: false, kanji: false };
+  /* modes: flip · type · listen · match · hear (hear a sound, pick its kana) · cloze · mixed */
   const settings = Object.assign({}, DEFAULTS, store.get(KEYS.settings) || {});
   /* intro: the card in play is being shown, not asked (learn-then-test).
      practice: the queue is an extra-reps drill, graded via practiceRecord.
@@ -131,10 +131,11 @@ const QuizSession = (() => {
      pending: a drill is loaded and waits for the Quiz tab to open.
      mode: how the card in play is asked — the chosen mode, or for "mixed"
        whichever format suits it. force: a drill's own format.
-     choices: the options of a pick-one question, fixed for the card.       */
+     choices: the options of a pick-one question, fixed for the card.
+     font: typeface class when vary-fonts is enabled ("gothic"|"mincho"|"hand"|""). */
   const session = { queue: [], current: null, face: "jp", revealed: false, verdict: null, intro: false,
                     reviewed: 0, correct: 0, missed: [], pending: false,
-                    practice: false, bonusNew: 0, mode: "flip", force: null, choices: [] };
+                    practice: false, bonusNew: 0, mode: "flip", force: null, choices: [], font: "" };
   const introduced = new Set(); /* ids shown as an introduction this session */
   const undoStack = []; /* up to 20 grades deep */
   let sprint = null;    /* {count} while a 60s sprint runs — the view owns the clock */
@@ -166,24 +167,27 @@ const QuizSession = (() => {
   const newBudget = () => Math.max(0, settings.newn + session.bonusNew - newToday());
 
   const counterpart = (c) => H2K[c.char] || K2H[c.char] || "";
+  const clozeOf = (c) => (c && c.type === "phrase" && typeof PHRASE_CLOZE !== "undefined" ? PHRASE_CLOZE[c.id] || null : null);
   const pickFace = () => {
     const m = session.force || settings.mode;
-    return m === "listen" || m === "hear" || m === "match" ? "jp"
+    return m === "listen" || m === "hear" || m === "match" || m === "cloze" ? "jp"
       : settings.dir === "mix" ? (Math.random() < 0.5 ? "jp" : "en") : settings.dir;
   };
   const listening = () => session.mode === "listen" && session.face === "jp";
   const hearing = () => session.mode === "hear" && session.current?.type === "char" && session.face === "jp";
   const matching = () => session.mode === "match" && session.current?.type === "char" && counterpart(session.current);
+  const clozing = () => session.mode === "cloze" && !!clozeOf(session.current);
   const typedApplies = () => (session.mode === "type" || session.mode === "listen") && session.face === "jp";
 
   /* Mixed: harder ways of recalling a card as it settles in. Recognising
      among options comes first, typing it from memory last — the retrieval
      that is hardest at the time is the one that lasts.                     */
   const ladder = (c) => c.type === "char" ? [counterpart(c) && "match", "hear", "type", "listen"].filter(Boolean)
-    : c.custom ? ["flip"] : ["flip", "type", "listen"];
+    : c.custom ? ["flip"] : ["flip", clozeOf(c) && "cloze", "type", "listen"].filter(Boolean);
   function modeFor(c, face, racing = false) {
     const m = session.force || settings.mode;
     if (m === "hear" && c.type !== "char") return "listen"; /* nothing to pick between */
+    if (m === "cloze" && !clozeOf(c)) return c.custom ? "flip" : "type";
     if (m !== "mixed") return m;
     if (face !== "jp") return "flip";
     if (racing) return c.type === "char" && counterpart(c) ? "match" : "type";
@@ -197,8 +201,15 @@ const QuizSession = (() => {
   /* options for a pick-one question: the right glyph, then the ones you have
      actually confused it with, then its look-alikes, then random fill       */
   const KATA = /^[ァ-ヶー]+$/;
+  const PARTICLES = ["は", "が", "を", "に", "で", "の", "も"];
+  const FONTS = ["gothic", "mincho", "hand"];
   const CHAR_ROM = Object.fromEntries(CARDS.filter((x) => x.type === "char").map((x) => [x.char, x.rom]));
   function makeChoices(c) {
+    if (clozing()) {
+      const [, right, , ban = []] = clozeOf(c);
+      const others = shuffle(PARTICLES.filter((p) => p !== right && !ban.includes(p))).slice(0, 3);
+      return shuffle([right, ...others]);
+    }
     const hear = hearing(), right = hear ? c.char : counterpart(c);
     const kata = KATA.test(right), opts = [right];
     const add = (g) => {
@@ -221,14 +232,16 @@ const QuizSession = (() => {
   function arrange() {
     const c = session.current;
     session.mode = c ? modeFor(c, session.face, !!sprint) : settings.mode;
-    session.choices = c && (matching() || hearing()) ? makeChoices(c) : [];
+    session.choices = c && (matching() || hearing() || clozing()) ? makeChoices(c) : [];
+    session.font = c && settings.fonts ? FONTS[Math.floor(Math.random() * FONTS.length)] : "";
   }
   /* the learner picked an option: right, or one more mix-up to remember */
   function choose(glyph) {
     const c = session.current;
     if (!c || session.revealed || !session.choices.includes(glyph)) return;
-    const right = hearing() ? c.char : counterpart(c), ok = glyph === right;
-    if (!ok) { Confuse.note(right, glyph); lastConfuse = [right, glyph]; }
+    const cl = clozing();
+    const right = cl ? clozeOf(c)[1] : hearing() ? c.char : counterpart(c), ok = glyph === right;
+    if (!ok && !cl) { Confuse.note(right, glyph); lastConfuse = [right, glyph]; }
     else lastConfuse = null;
     reveal({ ok, got: glyph });
   }
@@ -486,14 +499,15 @@ const QuizSession = (() => {
 
   return {
     settings, state: session,
-    isDeck, deckCards, counterpart, listening, hearing, matching, typedApplies, choose,
+    isDeck, deckCards, counterpart, clozeOf, listening, hearing, matching, clozing, typedApplies, choose,
     saveSettings, buildQueue, next, reveal, learned, knowIt,
     setMode(m) {
-      if (!["flip", "type", "listen", "match", "hear", "mixed"].includes(m)) return false;
+      if (!["flip", "type", "listen", "match", "hear", "cloze", "mixed"].includes(m)) return false;
       saveSettings({ mode: m });
       return true;
     },
     repick() { session.face = sprint ? "jp" : pickFace(); arrange(); },
+    repickFont() { session.font = session.current && settings.fonts ? FONTS[Math.floor(Math.random() * FONTS.length)] : ""; },
     sprinting: () => !!sprint, sprintCount: () => (sprint ? sprint.count : 0),
     sprintCards, nextSprintCard, startSprint, endSprint,
     grade, undo, stats, missed, unseenCount, newToday, learnMore,

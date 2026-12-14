@@ -26,9 +26,11 @@ const StudyView = (() => {
         ? `<a class="c${cls}"${cid} href="guide.html#c=${BASE_LINK[k]}" title="${esc(k)} in the guide">${inner}</a>`
         : `<div class="c${cls}"${cid}>${inner}</div>`;
     }).join("");
-    const key = `${c.kana.join("")} ${spokenRom(c)} ${c.mean}`.toLowerCase();
+    const key = `${c.kana.join("")} ${spokenRom(c)} ${c.mean} ${phraseKanjiText(c)}`.toLowerCase();
+    const khtml = renderPhraseRuby(c.id);
+    const kline = khtml ? `<div class="kline" lang="ja">${khtml}</div>` : "";
     return `<div class="row" data-k="${esc(key)}" data-ids="${esc(ids.join(" "))}"${pat ? ` data-pitch="${acc[0]}" title="Pitch: ${pitchLabel(acc[0])}${acc.length > 1 ? ` (also ${acc.slice(1).join(", ")})` : ""}"` : ""}>
-      <div class="rmain"><div class="cells">${cells}</div><p class="meaning"${ids.length ? ' title="Tap to peek at the reading"' : ""}>${esc(c.mean)}</p></div>
+      <div class="rmain"><div class="cells">${cells}</div>${kline}<p class="meaning"${ids.length ? ' title="Tap to peek at the reading"' : ""}>${esc(c.mean)}</p></div>
       <div class="ract">
         <button class="spk" data-say="${esc(c.kana.join(""))}"${hasClip(c) ? "" : " data-tts"} title="Listen" aria-label="Listen">🔊</button>
         <button class="addbtn" type="button" data-add="${esc(c.id)}" title="Add to a deck" aria-label="Add to a deck">＋</button>
@@ -173,7 +175,7 @@ const StudyView = (() => {
        ignored other sections would read as "no results". */
     /* fade: hide the romaji under characters you have learned. readable:
        only phrases made entirely of characters you have learned.            */
-    const sp = Object.assign({ fade: true, readable: false, pitch: false }, store.get(KEYS.study) || {});
+    const sp = Object.assign({ fade: true, readable: false, pitch: false, kanji: false }, store.get(KEYS.study) || {});
     const rowReadable = (r) => (r.dataset.ids || "").split(" ").filter(Boolean).every((id) => {
       const p = Srs.record(id);
       return !!p && p.b >= 1;
@@ -234,10 +236,12 @@ const StudyView = (() => {
       $("tF").setAttribute("aria-pressed", String(sp.fade));
       $("tD").setAttribute("aria-pressed", String(sp.readable));
       $("tP").setAttribute("aria-pressed", String(sp.pitch));
+      $("tK").setAttribute("aria-pressed", String(sp.kanji));
       document.body.classList.toggle("pitch", sp.pitch);
       document.body.classList.toggle("fade-r", sp.fade);
+      document.body.classList.toggle("kanji-on", sp.kanji);
     };
-    ["tF:fade", "tD:readable", "tP:pitch"].forEach((pair) => {
+    ["tF:fade", "tD:readable", "tP:pitch", "tK:kanji"].forEach((pair) => {
       const [id, key] = pair.split(":");
       on(id, "click", () => { sp[key] = !sp[key]; store.set(KEYS.study, sp); syncToggles(); apply(); });
     });

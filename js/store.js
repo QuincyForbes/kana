@@ -21,7 +21,7 @@ const KEYS = {
   offline: "kanaOfflineAudio.v1",       /* voices whose clips were saved for offline */
   guidePanel: "kanaGuidePanel.v1",      /* last guide panel (plain string)           */
   voice: "kanaVoice.v1",                /* "f" | "m" (plain string)                  */
-  audio: "kanaGuideAudio.v1",           /* {slow}                                    */
+  audio: "kanaGuideAudio.v1",           /* {slow, rand}                              */
   theme: "kanaTheme.v1",                /* "light" | "dark" — owned by js/theme.js   */
 };
 
@@ -55,7 +55,12 @@ const Prefs = {
   voice: () => (store.getRaw(KEYS.voice) === "m" ? "m" : "f"),
   setVoice(v) { store.setRaw(KEYS.voice, v === "m" ? "m" : "f"); },
   slow: () => !!(store.get(KEYS.audio) || {}).slow,
-  setSlow(on) { store.set(KEYS.audio, { slow: !!on }); },
-  /* clip folders, the preferred voice first */
-  voiceDirs: () => (Prefs.voice() === "m" ? ["audio/ja-m/", "audio/ja/"] : ["audio/ja/", "audio/ja-m/"]),
+  setSlow(on) { store.set(KEYS.audio, { ...(store.get(KEYS.audio) || {}), slow: !!on }); },
+  randVoice: () => !!(store.get(KEYS.audio) || {}).rand,
+  setRandVoice(on) { store.set(KEYS.audio, { ...(store.get(KEYS.audio) || {}), rand: !!on }); },
+  /* clip folders, the preferred voice first; allowRand: true picks 50/50 when randVoice is on */
+  voiceDirs: (allowRand = false) => {
+    const male = allowRand && Prefs.randVoice() ? Math.random() < 0.5 : Prefs.voice() === "m";
+    return male ? ["audio/ja-m/", "audio/ja/"] : ["audio/ja/", "audio/ja-m/"];
+  },
 };

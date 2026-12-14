@@ -10,7 +10,7 @@ import { loadApp, checker } from './load-app.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (f) => readFileSync(join(root, f), 'utf8');
-const { DATA, KANJI, CARDS, kanaToRomaji, spokenRom, PITCH } = loadApp();
+const { DATA, KANJI, CARDS, kanaToRomaji, spokenRom, PITCH, PHRASE_KANJI, PHRASE_CLOZE } = loadApp();
 const { GOJU, DAKU, YOON, EXTRA, KANA_INFO, TRICKY } =
   new Function(read('js/kana-data.js') + '; return { GOJU, DAKU, YOON, EXTRA, KANA_INFO, TRICKY };')();
 const { WORDS, PAIRS } = new Function(read('js/guide-words.js') + '; return { WORDS, PAIRS };')();
@@ -78,6 +78,22 @@ none(Object.entries(PITCH).filter(([id, a]) => {
 none(Object.keys(PITCH).filter((id) => byId.get(id).type === 'phrase' && byId.get(id).kana.length !== morae(byId.get(id).kana.join(''))), 'a phrase with a pitch has one box per mora');
 is(Object.keys(PITCH).length > 80, true, 'the accent list covers the common words');
 is([PITCH['p:おはよう'], PITCH['p:ありがとう'], PITCH['k:水']], [[0], [2], [0]], 'spot checks against the dictionary: おはよう flat, ありがとう falls after り, 水 flat');
+
+/* ---- phrase kanji + furigana: every entry matches a real phrase and its exact kana ---- */
+none(Object.keys(PHRASE_KANJI).filter((id) => byId.get(id)?.type !== 'phrase' || byId.get(id).custom), 'every PHRASE_KANJI entry belongs to a built-in phrase');
+none(Object.entries(PHRASE_KANJI).filter(([id, segs]) => {
+  const c = byId.get(id);
+  return !c || segs.map((s) => s[1] || s[0]).join('') !== c.kana.join('');
+}).map(([id]) => id), 'every PHRASE_KANJI reading matches the phrase kana exactly');
+
+/* ---- phrase cloze: every entry points to the exact particle box in a real phrase ---- */
+const CLOZE_POOL = ['は', 'が', 'を', 'に', 'で', 'の', 'も'];
+none(Object.keys(PHRASE_CLOZE).filter((id) => byId.get(id)?.type !== 'phrase' || byId.get(id).custom), 'every PHRASE_CLOZE entry belongs to a built-in phrase');
+none(Object.entries(PHRASE_CLOZE).filter(([id, [idx, part, hint, ban = []]]) => {
+  const c = byId.get(id);
+  const distractors = CLOZE_POOL.filter((p) => p !== part && !ban.includes(p));
+  return !c || c.kana[idx] !== part || !hint || !hint.trim() || distractors.length < 3;
+}).map(([id]) => id), 'every PHRASE_CLOZE index matches the exact particle and has >=3 unambiguous distractors');
 
 /* ---- cards ---- */
 is(CARDS.length, 2 * cells.length + EXTRA.length + phrases.length + KANJI.length, 'one card per character, phrase and kanji');
