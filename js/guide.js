@@ -460,6 +460,7 @@ window.addEventListener('load', () => window.scrollTo({top: 0, behavior: 'instan
 function setPanel(id, updateHash = true){
   if(!PANELS.includes(id)) return;
   if(panel === 'pron' && id !== 'pron') Pairs.stop();
+  if(panel === 'grammar' && id !== 'grammar' && typeof Conj !== 'undefined') Conj.stop();
   panel = id;
   store.setRaw(KEYS.guidePanel, id);
   PANELS.forEach(p => { document.getElementById(p).hidden = p !== id; });

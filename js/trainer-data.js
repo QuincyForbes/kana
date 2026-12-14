@@ -281,6 +281,20 @@ const DATA = [
  [["しゃ","し","ん","を","と","ら","な","い","で","く","だ","さ","い"],["sha","shi","n","*o","to","ra","na","i","de","ku","da","sa","i"],"Please don't take photos — 〜ないでください forbids politely"],
  [["こ","の","ラ","ー","メ","ン","は","お","い","し","い","で","す"],["ko","no","ra","~","me","n","*wa","o","i","shi","i","de","su"],"This ramen is delicious — い-adjectives sit straight before です"],
  [["た","か","く","な","い","で","す"],["ta","ka","ku","na","i","de","su"],"It's not expensive — い-adjectives flip to 〜くない in the negative"]
+]],
+["Sentence structure","ぶんのつくり",[
+ [["あ","れ","は","な","ん","で","す","か"],["a","re","*wa","na","n","de","su","ka"],"What is that over there? — あれ points to something far from both of you"],
+ [["あ","そ","こ","に","え","き","が","あ","り","ま","す"],["a","so","ko","ni","e","ki","ga","a","ri","ma","su"],"There is a station over there — あそこ is 'over there'"],
+ [["そ","の","コ","ー","ヒ","ー","を","く","だ","さ","い"],["so","no","ko","~","hi","~","*o","ku","da","sa","i"],"That coffee (near you), please — その goes before a noun"],
+ [["す","し","を","た","べ","て","い","き","ま","す"],["su","shi","*o","ta","be","te","i","ki","ma","su"],"I'll eat sushi and go — て-form chains two actions"],
+ [["し","ず","か","な","ま","ち","で","す"],["shi","zu","ka","na","ma","chi","de","su"],"It's a quiet town — な-adjectives take な before a noun"],
+ [["か","ん","た","ん","じゃ","な","い","で","す"],["ka","n","ta","n","ja","na","i","de","su"],"It's not easy — な-adjectives negate with じゃないです"],
+ [["き","の","う","は","さ","む","か","っ","た","で","す"],["ki","no","u","*wa","sa","mu","ka","~","ta","de","su"],"Yesterday was cold — い-adjectives flip to 〜かったです in the past"],
+ [["コ","ー","ヒ","ー","と","み","ず","を","く","だ","さ","い"],["ko","~","hi","~","to","mi","zu","*o","ku","da","sa","i"],"Coffee and water, please — と connects nouns"],
+ [["あ","つ","い","か","ら","み","ず","を","の","み","ま","す"],["a","tsu","i","ka","ra","mi","zu","*o","no","mi","ma","su"],"It's hot, so I drink water — から gives the reason"],
+ [["た","か","い","け","ど","お","い","し","い","で","す"],["ta","ka","i","ke","do","o","i","shi","i","de","su"],"It's expensive, but delicious — けど links a contrast"],
+ [["く","じ","か","ら","ご","じ","ま","で","で","す"],["ku","ji","ka","ra","go","ji","ma","de","de","su"],"It's from 9 to 5 — から〜まで marks a range"],
+ [["あ","し","た","も","べ","ん","きょ","う","し","ま","す"],["a","shi","ta","mo","be","n","kyo","u","shi","ma","su"],"I'll study tomorrow too — no に on きょう / あした"]
 ]]
 ];
 

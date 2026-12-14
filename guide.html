@@ -12,13 +12,13 @@
 <meta name="theme-color" content="#F2F3EE" data-light="#F2F3EE" data-dark="#141814">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<script src="js/theme.js?v=28"></script>
+<script src="js/theme.js?v=29"></script>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='85'%3Eあ%3C/text%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Zen+Old+Mincho:wght@400;600;900&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/guide.css?v=28">
-<link rel="stylesheet" href="css/site.css?v=28">
+<link rel="stylesheet" href="css/guide.css?v=29">
+<link rel="stylesheet" href="css/site.css?v=29">
 </head>
 <body>
 <a class="skip" href="#chart">Skip to the chart</a>
@@ -125,7 +125,7 @@
     <h2>How sentences work</h2>
     <span class="count">Grammar — the survival core</span>
   </div>
-  <p class="sub">Eight ideas cover almost every phrase in this site. Read them once and the phrasebook stops being magic strings — every example below plays audio, and the <b>Basic grammar</b> deck in the trainer drills them.</p>
+  <p class="sub">Fourteen ideas cover almost every sentence you'll hear or build as a beginner. Read them once and the phrasebook stops being magic strings — every example below plays audio, and the <b>Basic grammar</b> and <b>Sentence structure</b> decks in the trainer drill them.</p>
   <div class="rules">
 
     <div class="rule">
@@ -211,8 +211,86 @@
       <button class="gex" type="button" data-play-word="たかくないです"><span lang="ja">たかくないです</span><i>takakunai desu — it’s not expensive</i></button>
     </div>
 
+    <div class="rule">
+      <h3>9 · The こ・そ・あ・ど grid</h3>
+      <p>Twelve pointing and question words follow one 4×3 pattern — <b>こ</b> (near me), <b>そ</b> (near you), <b>あ</b> (over there), <b>ど</b> (which?):</p>
+      <table class="mini">
+        <tr><td lang="ja">これ・それ・あれ・どれ</td><td>this / that / that (far) / which</td></tr>
+        <tr><td lang="ja">ここ・そこ・あそこ・どこ</td><td>here / there / over there / where</td></tr>
+        <tr><td lang="ja">この・その・あの・どの</td><td>this / that / that / which (+ noun)</td></tr>
+      </table>
+      <button class="gex" type="button" data-play-word="あれはなんですか"><span lang="ja">あれはなんですか</span><i>are wa nan desu ka — what is that over there?</i></button>
+      <button class="gex" type="button" data-play-word="あそこにえきがあります"><span lang="ja">あそこにえきがあります</span><i>asoko ni eki ga arimasu — there is a station over there</i></button>
+      <button class="gex" type="button" data-play-word="そのコーヒーをください"><span lang="ja">そのコーヒーをください</span><i>sono koohii o kudasai — that coffee (near you), please</i></button>
+    </div>
+
+    <div class="rule">
+      <h3>10 · The て-form — sentence glue</h3>
+      <p>Change a verb to its <span class="ex">〜て</span> form to chain actions in order ("do A, then B"), describe ongoing states (<span class="ex">〜ています</span>), or make polite requests (<span class="ex">〜てください</span>, <span class="ex">〜てもいいですか</span>):</p>
+      <button class="gex" type="button" data-play-word="すしをたべていきます"><span lang="ja">すしをたべていきます</span><i>sushi o tabete ikimasu — I’ll eat sushi and go</i></button>
+      <button class="gex" type="button" data-play-word="にほんごをべんきょうしています"><span lang="ja">にほんごをべんきょうしています</span><i>nihongo o benkyou shite imasu — I’m studying Japanese</i></button>
+    </div>
+
+    <div class="rule">
+      <h3>11 · い-adjectives vs な-adjectives</h3>
+      <p><b>い-adjectives</b> change their own ending; <b>な-adjectives</b> act like nouns (taking <b>な</b> before another noun):</p>
+      <table class="mini">
+        <tr><td>negative</td><td><span lang="ja">たかくないです</span> / <span lang="ja">かんたんじゃないです</span></td></tr>
+        <tr><td>past</td><td><span lang="ja">さむかったです</span> / <span lang="ja">かんたんでした</span></td></tr>
+        <tr><td>+ noun</td><td><span lang="ja">たかいホテル</span> / <span lang="ja">しずか<b>な</b>まち</span></td></tr>
+      </table>
+      <button class="gex" type="button" data-play-word="きのうはさむかったです"><span lang="ja">きのうはさむかったです</span><i>kinou wa samukatta desu — yesterday was cold</i></button>
+      <button class="gex" type="button" data-play-word="かんたんじゃないです"><span lang="ja">かんたんじゃないです</span><i>kantan janai desu — it’s not easy</i></button>
+      <button class="gex" type="button" data-play-word="しずかなまちです"><span lang="ja">しずかなまちです</span><i>shizuka na machi desu — it’s a quiet town</i></button>
+    </div>
+
+    <div class="rule">
+      <h3>12 · Linking ideas: と, から, けど</h3>
+      <p>Three tiny words turn one-clause phrases into real thoughts:</p>
+      <table class="mini">
+        <tr><td lang="ja">A と B</td><td>A and B (nouns only)</td></tr>
+        <tr><td lang="ja">〜から</td><td>because / so (reason comes first)</td></tr>
+        <tr><td lang="ja">〜けど</td><td>but / though (softens contrast)</td></tr>
+      </table>
+      <button class="gex" type="button" data-play-word="コーヒーとみずをください"><span lang="ja">コーヒーとみずをください</span><i>koohii to mizu o kudasai — coffee and water, please</i></button>
+      <button class="gex" type="button" data-play-word="あついからみずをのみます"><span lang="ja">あついからみずをのみます</span><i>atsui kara mizu o nomimasu — it’s hot, so I drink water</i></button>
+      <button class="gex" type="button" data-play-word="たかいけどおいしいです"><span lang="ja">たかいけどおいしいです</span><i>takai kedo oishii desu — it’s expensive, but delicious</i></button>
+    </div>
+
+    <div class="rule">
+      <h3>13 · Time &amp; range: に vs no に, から〜まで</h3>
+      <p>Put <span class="ex">に</span> after clock times and days of the week (<span lang="ja">くじに</span>, <span lang="ja">げつようびに</span>), but <b>never</b> after relative words like <span lang="ja">きょう</span>, <span lang="ja">あした</span>, or <span lang="ja">きのう</span>. Use <span class="ex">から〜まで</span> for "from… to…":</p>
+      <button class="gex" type="button" data-play-word="くじからごじまでです"><span lang="ja">くじからごじまでです</span><i>kuji kara goji made desu — it’s from 9 to 5</i></button>
+      <button class="gex" type="button" data-play-word="あしたもべんきょうします"><span lang="ja">あしたもべんきょうします</span><i>ashita mo benkyou shimasu — I’ll study tomorrow too</i></button>
+    </div>
+
+    <div class="rule">
+      <h3>14 · Polite vs casual (plain form)</h3>
+      <p>Everything here is polite (<span lang="ja">です / ます</span>) — safe with anyone. With friends, in manga, and in dictionaries you'll hear the shorter plain form:</p>
+      <table class="mini">
+        <tr><td lang="ja">です → だ</td><td><span lang="ja">たべます → たべる</span> (eat)</td></tr>
+        <tr><td lang="ja">いきます → いく</td><td><span lang="ja">たべません → たべない</span></td></tr>
+        <tr><td lang="ja">たべました → たべた</td><td><span lang="ja">いきますか → いく？</span></td></tr>
+      </table>
+    </div>
+
   </div>
-  <p class="sub" style="margin-top:20px">Drill all of these: open the trainer's <a href="trainer.html#quiz">quiz</a> and pick the <b>Basic grammar</b> deck. For the full grammar road, see the Plan panel's "after kana" links.</p>
+
+  <div class="pcard key conjbox">
+    <p class="tag">Practice</p>
+    <h3>Conjugation drill</h3>
+    <p>Type the polite form in romaji or hiragana and press Enter — verbs (<span lang="ja">ます</span>) and <span lang="ja">い</span>/<span lang="ja">な</span> adjectives.</p>
+    <p class="conj-q" id="conj-q"></p>
+    <div class="conj-row">
+      <input id="conj-in" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="tabemashita" aria-label="Conjugated form">
+      <button class="pairplay" id="conj-check" type="button">Check</button>
+      <button class="pairplay" id="conj-skip" type="button">Skip</button>
+      <span class="pairscore" id="conj-score"></span>
+    </div>
+    <p class="pairverdict" id="conj-verdict" aria-live="polite"></p>
+  </div>
+
+  <p class="sub" style="margin-top:20px">Drill all of these: open the trainer's <a href="trainer.html#quiz/Basic%20grammar">Basic grammar</a> or <a href="trainer.html#quiz/Sentence%20structure">Sentence structure</a> deck. For the full grammar road, see the Plan panel's "after kana" links.</p>
 </section>
 
 <section id="pron">
@@ -365,15 +443,16 @@
 
 </div>
 
-<script src="js/site.js?v=28"></script>
-<script src="js/store.js?v=28"></script>
-<script src="js/decks.js?v=28"></script>
-<script src="js/srs.js?v=28"></script>
-<script src="js/kana-data.js?v=28"></script>
-<script src="js/guide-data.js?v=28"></script>
-<script src="js/guide-shapes.js?v=28"></script>
-<script src="js/strokes.js?v=28"></script>
-<script src="js/guide-words.js?v=28"></script>
-<script src="js/guide.js?v=28"></script>
+<script src="js/site.js?v=29"></script>
+<script src="js/store.js?v=29"></script>
+<script src="js/decks.js?v=29"></script>
+<script src="js/srs.js?v=29"></script>
+<script src="js/kana-data.js?v=29"></script>
+<script src="js/guide-data.js?v=29"></script>
+<script src="js/guide-shapes.js?v=29"></script>
+<script src="js/strokes.js?v=29"></script>
+<script src="js/guide-words.js?v=29"></script>
+<script src="js/guide-conj.js?v=29"></script>
+<script src="js/guide.js?v=29"></script>
 </body>
 </html>
