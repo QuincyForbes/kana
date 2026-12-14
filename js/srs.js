@@ -34,9 +34,9 @@ function streakOf(days, today = new Date()) {
 }
 
 /* ------------------------------- FSRS ------------------------------------ */
-/* The FSRS-4.5 formulas, as published. The trainer grades two ways — Again
-   (1) and Got it (3) — so the Hard and Easy multipliers (w15, w16) and the
-   Hard/Easy starting points (w1, w3) are never reached.                    */
+/* The FSRS-4.5 formulas, as published. Supports both 2-button grading
+   (Again=1, Got it=3) and opt-in 4-button grading (Again=1, Hard=2,
+   Good=3, Easy=4) using the full published weights (w0..w16).              */
 const FSRS = (() => {
   const DECAY = -0.5, FACTOR = 19 / 81;
   const w = CONFIG.w;
@@ -51,9 +51,11 @@ const FSRS = (() => {
     initial: (g) => ({ st: w[g - 1], df: d0(g) }),
     /* difficulty drifts with each grade and reverts toward the default */
     difficulty: (d, g) => clampD(w[7] * d0(3) + (1 - w[7]) * (d - w[6] * (g - 3))),
-    /* stability after a successful recall at retrievability r */
-    recall: (d, s, r) =>
-      s * (1 + Math.exp(w[8]) * (11 - d) * Math.pow(s, -w[9]) * (Math.exp(w[10] * (1 - r)) - 1)),
+    /* stability after a successful recall at retrievability r (g: 2=Hard, 3=Good, 4=Easy) */
+    recall: (d, s, r, g = 3) => {
+      const mult = g === 2 ? w[15] : g === 4 ? w[16] : 1;
+      return s * (1 + Math.exp(w[8]) * (11 - d) * Math.pow(s, -w[9]) * (Math.exp(w[10] * (1 - r)) - 1) * mult);
+    },
     /* stability after forgetting — never more than it was */
     forget: (d, s, r) =>
       Math.min(s, w[11] * Math.pow(d, -w[12]) * (Math.pow(s + 1, w[13]) - 1) * Math.exp(w[14] * (1 - r))),
@@ -87,8 +89,10 @@ function memoryOf(p) {
    learnedToday: this first grade follows an introduction earlier in the
    session — the card was learned today, not known on sight — so a hit
    brings it back tomorrow rather than at FSRS's four-day opening gap.      */
-function nextRecord(p, good, now, learnedToday = false) {
-  const g = good ? 3 : 1;
+function nextRecord(p, grade, now, learnedToday = false) {
+  const g = typeof grade === "number" && Number.isFinite(grade)
+    ? Math.min(4, Math.max(1, Math.round(grade))) : (grade ? 3 : 1);
+  const good = g > 1;
   const n = { b: 0, d: 0, s: 0, l: 0, ...(p || {}) };
   delete n.e; /* the pre-FSRS ease factor */
   n.s++;
@@ -96,14 +100,14 @@ function nextRecord(p, good, now, learnedToday = false) {
   else {
     const m = memoryOf(p);
     const r = FSRS.retrievability(Math.max(0, (now - m.lr) / DAY), m.st);
-    n.st = good ? FSRS.recall(m.df, m.st, r) : FSRS.forget(m.df, m.st, r);
+    n.st = good ? FSRS.recall(m.df, m.st, r, g) : FSRS.forget(m.df, m.st, r);
     n.df = FSRS.difficulty(m.df, g);
   }
   n.st = +Math.max(0.1, n.st).toFixed(4);
   n.df = +n.df.toFixed(4);
   n.lr = now;
   if (good) {
-    n.iv = !p && learnedToday ? 1
+    n.iv = !p && learnedToday && g <= 3 ? 1
       : Math.min(CONFIG.maxIntervalDays, Math.max(1, Math.round(FSRS.interval(n.st))));
     n.d = now + n.iv * DAY;
   } else {
@@ -120,9 +124,10 @@ function nextRecord(p, good, now, learnedToday = false) {
    scheduled reviews: a hit can't promote a card ahead of its due date and
    an unseen card stays unseen. A miss on a card you've met still counts.
    Returns the record to keep — the same object when nothing changes.       */
-function practiceRecord(p, good, now) {
+function practiceRecord(p, grade, now) {
+  const good = typeof grade === "number" ? grade > 1 : !!grade;
   if (!p || (good && p.d > now)) return p;
-  return nextRecord(p, good, now);
+  return nextRecord(p, grade, now);
 }
 
 /* Keep only well-formed records from untrusted input (an imported file, or
@@ -143,6 +148,19 @@ function cleanProg(raw) {
       rec.lr = r.lr;
     }
     out[id] = rec;
+  }
+  return out;
+}
+
+/* Personal memory notes: {cardId: text}. Null-prototype map, trimmed and capped. */
+function cleanNotes(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return Object.create(null);
+  const out = Object.create(null);
+  for (const [k, v] of Object.entries(raw)) {
+    if (k === "__proto__" || k === "constructor" || k === "prototype") continue;
+    if (typeof v !== "string") continue;
+    const t = v.trim().slice(0, 160);
+    if (t) out[k] = t;
   }
   return out;
 }

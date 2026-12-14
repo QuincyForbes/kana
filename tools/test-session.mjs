@@ -263,6 +263,10 @@ const cur = (S) => S.state.current && S.state.current.id;
   is(checkTyped('東京に行きます', tokyo), true, 'typing the kanji form of a phrase is accepted');
   Prefs.setRandVoice(true);
   is([Prefs.randVoice(), Prefs.voiceDirs(false)[0]], [true, 'audio/ja/'], 'random voice persists while deterministic voiceDirs stays stable');
+  /* 4-grade interval preview & grading */
+  const c = CARDS.find((x) => x.id === 'hg-あ');
+  const iv2 = S.previewInterval(c, 2), iv3 = S.previewInterval(c, 3), iv4 = S.previewInterval(c, 4);
+  is(iv2 <= iv3 && iv3 < iv4, true, 'previewInterval orders Hard <= Good < Easy');
 }
 
 /* ---- what the learner can already read ---- */

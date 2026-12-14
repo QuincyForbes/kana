@@ -11,7 +11,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const FILES = ['store.js', 'srs.js', 'kana-data.js', 'pitch-data.js', 'phrase-kanji.js', 'trainer-data.js', 'legacy-ids.js', 'decks.js',
   'trainer-romaji.js', 'trainer-cards.js', 'trainer-session.js'];
 const EXPORTS = ['KEYS', 'store', 'Prefs', 'CONFIG', 'ymd', 'streakOf', 'nextRecord', 'practiceRecord',
-  'FSRS', 'levelOf', 'cleanProg', 'cleanDays', 'migrateIds', 'LEGACY_IDS', 'kanaToRomaji', 'DATA', 'KANJI', 'CARDS', 'DECK_ORDER', 'Custom',
+  'FSRS', 'levelOf', 'cleanProg', 'cleanDays', 'cleanNotes', 'migrateIds', 'LEGACY_IDS', 'kanaToRomaji', 'DATA', 'KANJI', 'CARDS', 'DECK_ORDER', 'Custom',
   'cleanConfuse', 'CHAR_ID', 'customIds', 'cleanDecks', 'Decks', 'deckMembers', 'checkTyped', 'spokenRom', 'answerRom', 'cardJp', 'cardGloss',
   'phraseKanjiText', 'PHRASE_KANJI', 'PHRASE_CLOZE',
   'numToRomaji', 'numNorm', 'PITCH', 'pitchPattern', 'pitchLabel', 'Srs', 'Confuse', 'learnedChar', 'readableCard', 'QuizSession'];

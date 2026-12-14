@@ -101,6 +101,15 @@ const StudyView = (() => {
 
     {
       const nn = num();
+      sections.push({ id: "dialogues", label: "Mini-dialogues", group: "Reading" });
+      nav += `<a href="#dialogues">${nn} Mini-dialogues</a>`;
+      out += section("dialogues", nn, "かいわ",
+        `Mini-dialogues — real two-voice scenes · ${DIALOGUES.length}`,
+        Dialogues.html(), false);
+    }
+
+    {
+      const nn = num();
       sections.push({ id: "kanji", label: "Survival kanji", group: "Kanji" });
       nav += `<a href="#kanji">${nn} Survival kanji</a>`;
       const cards = CARDS.filter((c) => c.type === "kanji");
@@ -158,7 +167,7 @@ const StudyView = (() => {
       const add = e.target.closest("[data-add]");
       if (add) return DeckMenu.open(add, { ref: add.dataset.add }, { reserved: RESERVED_DECKS });
       const b = e.target.closest(".spk");
-      if (b) { Player.stop(); Speech.say(b.dataset.say, !("tts" in b.dataset)); } /* a tapped row takes over from play-all */
+      if (b) { Player.stop(); if (typeof Dialogues !== "undefined") Dialogues.stop(); Speech.say(b.dataset.say, !("tts" in b.dataset)); } /* a tapped row takes over from play-all */
     });
 
     const toggle = (id, cls) => on(id, "click", () => {
@@ -196,6 +205,11 @@ const StudyView = (() => {
         s.hidden = filtering ? !any : (focus && s.id !== sec);
         if (!s.hidden) shown += any;
       });
+      const dlgSec = $("dialogues");
+      if (dlgSec) {
+        dlgSec.hidden = filtering || (focus && sec !== "dialogues");
+        if (dlgSec.hidden && typeof Dialogues !== "undefined") Dialogues.stop();
+      }
       document.querySelectorAll("#charts section").forEach((s) => {
         s.classList.toggle("dim", !!t);
         s.hidden = sp.readable || (focus && s.id !== sec);
@@ -262,6 +276,7 @@ const StudyView = (() => {
 
     function setSec(id) {
       Player.stop();
+      if (typeof Dialogues !== "undefined") Dialogues.stop();
       sec = sections.some((s) => s.id === id) ? id : "all";
       store.set(KEYS.studySec, sec);
       if (sec !== "all" && !seenSec[sec]) { seenSec[sec] = 1; store.set(KEYS.seenSec, seenSec); }
@@ -357,6 +372,7 @@ const StudyView = (() => {
     document.addEventListener("click", (e) => {
       const b = e.target.closest("[data-playall]");
       if (!b) return;
+      if (typeof Dialogues !== "undefined") Dialogues.stop();
       const items = [...document.querySelectorAll(`#${b.dataset.playall} .row:not([hidden]) .spk`)]
         .map((s) => [s.dataset.say, !("tts" in s.dataset)]);
       Player.toggle(items, b);

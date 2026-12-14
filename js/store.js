@@ -19,6 +19,7 @@ const KEYS = {
   seenSec: "kanaTrainerSeenSec.v1",     /* study sections already visited            */
   hello: "kanaTrainerHello.v1",         /* first-visit pointer dismissed             */
   offline: "kanaOfflineAudio.v1",       /* voices whose clips were saved for offline */
+  notes: "kanaTrainerNotes.v1",         /* user memory notes per card id {id: text}  */
   guidePanel: "kanaGuidePanel.v1",      /* last guide panel (plain string)           */
   voice: "kanaVoice.v1",                /* "f" | "m" (plain string)                  */
   audio: "kanaGuideAudio.v1",           /* {slow, rand}                              */

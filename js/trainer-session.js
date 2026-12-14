@@ -35,10 +35,12 @@ const Srs = (() => {
 
   /* practice: an extra rep (sprint, lapse drill) — see practiceRecord.
      learnedToday: a first grade that follows an introduction — see nextRecord.
+     val: boolean (false=Again, true=Good) or FSRS grade 1..4.
      @returns true if the card should resurface this session */
-  function grade(card, good, { practice = false, learnedToday = false, now = Date.now() } = {}) {
+  function grade(card, val, { practice = false, learnedToday = false, now = Date.now() } = {}) {
+    const good = typeof val === "number" ? val > 1 : !!val;
     const before = prog[card.id];
-    const after = practice ? practiceRecord(before, good, now) : nextRecord(before, good, now, learnedToday);
+    const after = practice ? practiceRecord(before, val, now) : nextRecord(before, val, now, learnedToday);
     if (after !== before) { prog[card.id] = after; save(); }
     const days = store.get(KEYS.days) || {};
     days[ymd()] = (days[ymd()] || 0) + 1;
@@ -122,7 +124,7 @@ const Confuse = (() => {
    card in play, grading, undo, the daily new-card allowance and the sprint.
    The view (js/trainer-quiz.js) calls in, then draws whatever state it finds. */
 const QuizSession = (() => {
-  const DEFAULTS = { deck: "All decks", dir: "jp", mode: "flip", newn: 10, speak: true, learn: true, fonts: false, kanji: false };
+  const DEFAULTS = { deck: "All decks", dir: "jp", mode: "flip", newn: 10, speak: true, learn: true, fonts: false, kanji: false, fourGrade: false };
   /* modes: flip · type · listen · match · hear (hear a sound, pick its kana) · cloze · mixed */
   const settings = Object.assign({}, DEFAULTS, store.get(KEYS.settings) || {});
   /* intro: the card in play is being shown, not asked (learn-then-test).
@@ -342,12 +344,13 @@ const QuizSession = (() => {
     return { count, best: isBest ? count : before, isBest };
   }
 
-  function grade(good) {
+  function grade(val) {
     const c = session.current;
     if (!c || session.intro) return;
+    const good = typeof val === "number" ? val > 1 : !!val;
     if (sprint) {
       if (good) sprint.count++;
-      Srs.grade(c, good, { practice: true });
+      Srs.grade(c, val, { practice: true });
       session.reviewed++;
       if (good) session.correct++;
       nextSprintCard();
@@ -368,7 +371,7 @@ const QuizSession = (() => {
     if (undoStack.length > 20) undoStack.shift();
     if (!good) session.missed.push(c);
     if (good) session.correct++;
-    if (Srs.grade(c, good, { practice: session.practice, learnedToday: introduced.has(c.id) }))
+    if (Srs.grade(c, val, { practice: session.practice, learnedToday: introduced.has(c.id) }))
       session.queue.splice(Math.min(CONFIG.requeueGap, session.queue.length), 0, c);
     if (!prev && Srs.record(c.id)) { step.wasNew = true; addNewToday(1); }
     session.reviewed++;
@@ -494,7 +497,17 @@ const QuizSession = (() => {
     store.set(KEYS.newDay, null);
     store.set(KEYS.days, {});
     store.set(KEYS.sprint, {});
+    store.set(KEYS.notes, {});
     restart();
+  }
+  /* preview the next interval (days, or 0 for relearn) for a given FSRS grade 1..4 */
+  function previewInterval(c, g, now = Date.now()) {
+    if (!c) return 0;
+    const prev = Srs.record(c.id);
+    const rec = session.practice
+      ? practiceRecord(prev, g, now)
+      : nextRecord(prev, g, now, introduced.has(c.id));
+    return rec ? rec.iv : 0;
   }
 
   return {
@@ -510,7 +523,7 @@ const QuizSession = (() => {
     repickFont() { session.font = session.current && settings.fonts ? FONTS[Math.floor(Math.random() * FONTS.length)] : ""; },
     sprinting: () => !!sprint, sprintCount: () => (sprint ? sprint.count : 0),
     sprintCards, nextSprintCard, startSprint, endSprint,
-    grade, undo, stats, missed, unseenCount, newToday, learnMore,
+    grade, undo, previewInterval, stats, missed, unseenCount, newToday, learnMore,
     drill, setDeck, resume, restart, wipe,
   };
 })();

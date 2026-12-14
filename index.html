@@ -12,7 +12,7 @@
 <meta name="theme-color" content="#F2F3EE" data-light="#F2F3EE" data-dark="#141814">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<script src="js/theme.js?v=29"></script>
+<script src="js/theme.js?v=30"></script>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='85'%3Eか%3C/text%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -42,6 +42,14 @@ h1 span{display:block;font-size:.5em;letter-spacing:.34em;color:var(--hira);font
 .resume b{color:var(--ink);font-weight:600}
 .resume .due b{color:var(--shu);font-size:17px}
 .resume .go{margin-left:auto;color:var(--shu);font-weight:600;white-space:nowrap}
+.path{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:0 0 18px}
+.path a{background:var(--cell);border:1px solid var(--rule);padding:10px 11px;text-decoration:none;color:var(--ink);font-size:12px;display:flex;flex-direction:column;gap:4px}
+.path a:hover{border-color:var(--ink)}
+.path b{font-size:12.5px;font-weight:600}
+.path i{font-style:normal;color:var(--ink-soft);font-size:11px}
+.path span{display:block;height:4px;background:var(--rule-faint);border-radius:2px;overflow:hidden;margin-top:2px}
+.path span em{display:block;height:100%;background:var(--hira)}
+@media (max-width:560px){.path{grid-template-columns:repeat(2,1fr)}}
 
 a.card{
   display:block;position:relative;background:var(--cell);border:1px solid var(--rule);
@@ -65,7 +73,7 @@ a.card.p h2,a.card.p .kana{color:var(--shu)}
 a:focus-visible{outline:2px solid var(--shu);outline-offset:3px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
-<link rel="stylesheet" href="css/site.css?v=29">
+<link rel="stylesheet" href="css/site.css?v=30">
 </head>
 <body>
 <div class="sitebar" id="sitebar"></div>
@@ -75,6 +83,7 @@ a:focus-visible{outline:2px solid var(--shu);outline-offset:3px}
     <p class="lede">Learn the shapes in the guide, then make them automatic in the trainer.</p>
 
     <a class="resume" id="resume" href="trainer.html#quiz" hidden></a>
+    <div class="path" id="path" hidden></div>
 
     <a class="card g" href="guide.html">
       <span class="kana" lang="ja">あ</span>
@@ -98,9 +107,9 @@ a:focus-visible{outline:2px solid var(--shu);outline-offset:3px}
     <p class="foot">Open source — <a href="https://github.com/QuincyForbes/kana">code &amp; issues on GitHub</a>.</p>
   </main>
 </div>
-<script src="js/site.js?v=29"></script>
-<script src="js/store.js?v=29"></script>
-<script src="js/srs.js?v=29"></script>
+<script src="js/site.js?v=30"></script>
+<script src="js/store.js?v=30"></script>
+<script src="js/srs.js?v=30"></script>
 <script>
 /* your progress at a glance (the same stored record the trainer writes) */
 try {
@@ -118,6 +127,20 @@ try {
       `<span class="go">${due ? "Review now" : "Keep going"} →</span>`;
     el.hidden = false;
     document.getElementById("start").hidden = true; /* they've started */
+    /* milestone path across the 4 main learning stages (71 single hiragana, 71 single katakana, 255 phrases, 30 kanji) */
+    const pct = (ids, total) => Math.min(100, Math.round((ids.filter((id) => prog[id]?.b >= 1).length / total) * 100));
+    const keys = Object.keys(prog);
+    const stages = [
+      ["Hiragana", "trainer.html#quiz/Hiragana", pct(keys.filter((k) => k.startsWith("hg-") && k.length === 4), 71)],
+      ["Katakana", "trainer.html#quiz/Katakana", pct(keys.filter((k) => k.startsWith("kt-") && k.length === 4), 71)],
+      ["Phrases", "trainer.html#quiz/All%20phrases", pct(keys.filter((k) => k.startsWith("p:")), 255)],
+      ["Kanji", "trainer.html#quiz/Survival%20kanji", pct(keys.filter((k) => k.startsWith("k:")), 30)],
+    ];
+    const path = document.getElementById("path");
+    path.innerHTML = stages.map(([name, href, p]) =>
+      `<a href="${href}"><b>${name}</b><i>${p}% learned</i><span role="progressbar" aria-label="${name}" aria-valuenow="${p}" aria-valuemin="0" aria-valuemax="100"><em style="width:${p}%"></em></span></a>`
+    ).join("");
+    path.hidden = false;
   }
 } catch {}
 </script>

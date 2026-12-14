@@ -11,7 +11,7 @@ const Shadow = (() => {
   const canRecord = !!(navigator.mediaDevices?.getUserMedia && window.MediaRecorder);
   const MAX_MS = 8000;
   let cur = null, mine = null, mineAudio = null, recorder = null, stream = null, stopTimer = 0, done = 0, lastId = "";
-  let blocked = false, showRom = false, starting = false, recGen = 0;
+  let blocked = false, showRom = false, starting = false, recGen = 0, autoLoop = false, autoTimer = 0;
 
   /* the Study view owns the pitch switch; this view reads it off the page */
   const pitchOn = () => document.body.classList.contains("pitch");
@@ -57,6 +57,30 @@ const Shadow = (() => {
     a.play().catch(() => { if (mineAudio === a) mineAudio = null; res(); });
   });
 
+  function stopAuto() {
+    autoLoop = false;
+    clearTimeout(autoTimer);
+    autoTimer = 0;
+  }
+  async function runAuto() {
+    if (!autoLoop || !cur) return;
+    await listen();
+    if (!autoLoop || !cur) return;
+    autoTimer = setTimeout(() => {
+      if (!autoLoop || !cur) return;
+      const early = pick();
+      $("shadow-early").hidden = !early;
+      render();
+      runAuto();
+    }, 3000);
+  }
+  function toggleAuto() {
+    if (autoLoop) { stopAuto(); Speech.stop(); render(); return; }
+    stopRecording(true);
+    autoLoop = true;
+    render();
+    runAuto();
+  }
   function stopRecording(discard = false) {
     if (discard) recGen++;
     clearTimeout(stopTimer);
@@ -126,13 +150,15 @@ const Shadow = (() => {
       </div>
       <div class="qbtns">
         <button type="button" class="qb ghost" id="sh-rom">${showRom ? "Hide" : "Show"} reading</button>
+        <button type="button" class="qb ghost${autoLoop ? " rec" : ""}" id="sh-auto" aria-pressed="${autoLoop}" title="Hands-free commute loop: hear phrase, pause 3s to repeat aloud, advance">${autoLoop ? "■ Stop loop" : "↻ Auto-loop"}</button>
         <button type="button" class="qb ghost" id="sh-next">Next phrase → <kbd>n</kbd></button>
       </div>`;
-    $("sh-play").onclick = listen;
-    if ($("sh-rec")) $("sh-rec").onclick = toggleRecord;
-    $("sh-mine").onclick = playMine;
-    $("sh-both").onclick = async () => { await listen(); await new Promise((r) => setTimeout(r, 250)); await playMine(); };
+    $("sh-play").onclick = () => { stopAuto(); listen(); render(); };
+    if ($("sh-rec")) $("sh-rec").onclick = () => { stopAuto(); toggleRecord(); };
+    $("sh-mine").onclick = () => { stopAuto(); playMine(); render(); };
+    $("sh-both").onclick = async () => { stopAuto(); render(); await listen(); await new Promise((r) => setTimeout(r, 250)); await playMine(); };
     $("sh-rom").onclick = () => { showRom = !showRom; render(); };
+    $("sh-auto").onclick = toggleAuto;
     $("sh-next").onclick = next;
     $("shadow-note").textContent = !canRecord ? "This browser can't record — listen, then say it out loud along with the voice."
       : blocked ? "The microphone is blocked — you can still listen and say it out loud; allow it in the site settings to record."
@@ -140,6 +166,7 @@ const Shadow = (() => {
     $("shadow-count").textContent = done ? `${done} recording${done === 1 ? "" : "s"} this visit` : "";
   }
   function next() {
+    stopAuto();
     stopRecording(true);
     Speech.stop();
     const early = pick();
@@ -152,7 +179,13 @@ const Shadow = (() => {
     if (!document.body.classList.contains("mode-shadow") || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.target.isContentEditable || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
     if (/^(BUTTON|A|SUMMARY)$/.test(e.target.tagName) && (e.key === " " || e.key === "Enter")) return;
-    const act = { s: listen, r: canRecord && !blocked ? toggleRecord : null, m: playMine, n: next }[e.key];
+    if (e.key === "Escape" && autoLoop) { e.preventDefault(); stopAuto(); Speech.stop(); render(); return; }
+    const act = {
+      s: () => { stopAuto(); listen(); render(); },
+      r: canRecord && !blocked ? () => { stopAuto(); toggleRecord(); } : null,
+      m: () => { stopAuto(); playMine(); render(); },
+      n: next,
+    }[e.key];
     if (act) { e.preventDefault(); act(); }
   });
 
@@ -168,6 +201,7 @@ const Shadow = (() => {
     start() { syncAudioChecks("sh-male", "sh-rand", "sh-slow"); $("sh-pitch").checked = pitchOn(); next(); },
     /* leaving: let go of the microphone and any audio */
     stop() {
+      stopAuto();
       stopRecording(true);
       Speech.stop();
       releaseMine();

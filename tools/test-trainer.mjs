@@ -3,7 +3,7 @@
 //   node tools/test-trainer.mjs
 import { loadApp, checker } from './load-app.mjs';
 
-const { CONFIG, FSRS, levelOf, numToRomaji, numNorm, nextRecord, practiceRecord, cleanProg, cleanDays, migrateIds, streakOf, ymd,
+const { CONFIG, FSRS, levelOf, numToRomaji, numNorm, nextRecord, practiceRecord, cleanProg, cleanDays, cleanNotes, migrateIds, streakOf, ymd,
         customIds, cleanDecks, kanaToRomaji, LEGACY_IDS, pitchPattern, pitchLabel } = loadApp();
 const { is, done } = checker();
 
@@ -158,6 +158,24 @@ is([pitchLabel(0), pitchLabel(1), pitchLabel(3)], ['flat — no fall', 'falls af
   is(Object.keys(cleaned), ['hg-あ'], 'cleanProg drops __proto__ and constructor keys');
   is(Object.getPrototypeOf(cleaned), null, 'cleanProg returns a null-prototype map');
   is(cleanDays({ '2026-08-15': 12, 'bad': 5, '2026-08-16': 0, '2026-08-17': 'x' }), { '2026-08-15': 12 }, 'cleanDays keeps valid dates with positive counts');
+  const notes = cleanNotes(JSON.parse('{"__proto__":"x","hg-あ":"  looks like an apple  ","empty":"   ","num":5}'));
+  is(Object.keys(notes), ['hg-あ'], 'cleanNotes keeps trimmed strings and drops __proto__/empty');
+  is(notes['hg-あ'], 'looks like an apple', 'cleanNotes trims note text');
+}
+
+/* 4-grade FSRS: Hard < Good < Easy stability and intervals */
+{
+  const now = Date.UTC(2026, 7, 15);
+  const hard = nextRecord(null, 2, now);
+  const good = nextRecord(null, 3, now);
+  const easy = nextRecord(null, 4, now);
+  is(hard.st < good.st && good.st < easy.st, true, '4-grade initial stability orders Hard < Good < Easy');
+  is(hard.iv <= good.iv && good.iv < easy.iv, true, '4-grade initial intervals order Hard <= Good < Easy');
+  const due = good.d;
+  const rHard = nextRecord(good, 2, due);
+  const rGood = nextRecord(good, 3, due);
+  const rEasy = nextRecord(good, 4, due);
+  is(rHard.st < rGood.st && rGood.st < rEasy.st, true, '4-grade review stability orders Hard < Good < Easy');
 }
 
 done();

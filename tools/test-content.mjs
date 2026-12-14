@@ -16,6 +16,7 @@ const { GOJU, DAKU, YOON, EXTRA, KANA_INFO, TRICKY } =
 const { WORDS, PAIRS } = new Function(read('js/guide-words.js') + '; return { WORDS, PAIRS };')();
 const STROKES = new Function(read('js/strokes.js') + '; return STROKES;')();
 const SHAPES = new Function(read('js/guide-shapes.js') + '; return SHAPES;')();
+const DIALOGUES = new Function(read('js/dialogues.js') + '; return DIALOGUES;')();
 const { is, done } = checker();
 const none = (list, label) => is(list, [], label);
 
@@ -94,6 +95,9 @@ none(Object.entries(PHRASE_CLOZE).filter(([id, [idx, part, hint, ban = []]]) => 
   const distractors = CLOZE_POOL.filter((p) => p !== part && !ban.includes(p));
   return !c || c.kana[idx] !== part || !hint || !hint.trim() || distractors.length < 3;
 }).map(([id]) => id), 'every PHRASE_CLOZE index matches the exact particle and has >=3 unambiguous distractors');
+
+/* ---- mini-dialogues: every line has recorded clips in both voices ---- */
+none(DIALOGUES.flatMap((d) => d.lines.map((l) => l[2])).filter((t) => !listed.has(t)), 'every dialogue line has a recorded audio clip');
 
 /* ---- cards ---- */
 is(CARDS.length, 2 * cells.length + EXTRA.length + phrases.length + KANJI.length, 'one card per character, phrase and kanji');

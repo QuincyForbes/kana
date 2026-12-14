@@ -21,8 +21,9 @@ const QuizPanels = (() => {
   function wire({ onReset, onImport, onDecksChange }) {
     /* ---- Backup & reset ---- */
     on("qexport", "click", () => {
-      const payload = { v: 4, when: new Date().toISOString(), prog: Srs.all(), custom: Custom.decks,
-        confuse: Confuse.all(), days: Srs.days(), you: store.get(KEYS.you) || {} };
+      const payload = { v: 5, when: new Date().toISOString(), prog: Srs.all(), custom: Custom.decks,
+        confuse: Confuse.all(), days: Srs.days(), you: store.get(KEYS.you) || {},
+        notes: cleanNotes(store.get(KEYS.notes)) };
       download("kana-trainer-progress.json", JSON.stringify(payload, null, 1), "application/json");
       toast("Backup saved to your downloads");
     });
@@ -48,6 +49,7 @@ const QuizPanels = (() => {
         Srs.replace(prog);
         if (j.confuse) Confuse.replace(j.confuse);
         if (j.days) store.set(KEYS.days, cleanDays(j.days));
+        store.set(KEYS.notes, j.notes ? cleanNotes(j.notes) : {});
         let youChanged = false;
         if (j.you && typeof j.you === "object" && !Array.isArray(j.you)) {
           const cleanYou = {};

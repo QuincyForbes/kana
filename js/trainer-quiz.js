@@ -6,6 +6,14 @@ const Quiz = (() => {
   const S = QuizSession, session = S.state, settings = S.settings;
   const { counterpart, clozeOf, listening, hearing, matching, clozing, typedApplies } = S;
   const FONT_LABEL = { gothic: "Gothic", mincho: "Mincho", hand: "Handwritten" };
+  const ivLabel = (d) => (!d ? "2m" : d >= 60 ? `${Math.round(d / 30)}mo` : `${d}d`);
+  const cardNote = (id) => cleanNotes(store.get(KEYS.notes))[id] || "";
+  const saveCardNote = (id, text) => {
+    const all = cleanNotes(store.get(KEYS.notes));
+    const t = String(text || "").trim().slice(0, 160);
+    if (t) all[id] = t; else delete all[id];
+    store.set(KEYS.notes, all);
+  };
 
   /* memory hook for the 46 base characters, from the guide. Looked up by
      glyph (BASE_LINK), not romaji — を and お share "o", ウォ and を "wo". */
@@ -170,22 +178,42 @@ const Quiz = (() => {
            <div class="qbtns"><button class="qb ghost" id="bShow">Give up — show it</button></div>`
         : `${replay}<div class="qbtns"><button class="qb" id="bShow">Show answer</button></div>`;
     }
+    const c = session.current;
     const v = session.verdict;
-    const cl = clozing() ? clozeOf(session.current) : null;
-    const glyph = cl ? cl[1] : hearing() ? session.current.char : matching() ? counterpart(session.current) : "";
+    const cl = clozing() ? clozeOf(c) : null;
+    const glyph = cl ? cl[1] : hearing() ? c.char : matching() ? counterpart(c) : "";
     const verdict = v
-      ? `<p class="verdict ${v.ok ? "ok" : "no"}">${v.ok ? "Correct" : "Not quite"} — ${glyph ? `<span lang="ja">${esc(glyph)}</span> ` : ""}${matching() || cl ? "" : esc(answerRom(session.current))}${v.ok ? "" : ` (you answered: ${esc(v.got)})`}</p>`
+      ? `<p class="verdict ${v.ok ? "ok" : "no"}">${v.ok ? "Correct" : "Not quite"} — ${glyph ? `<span lang="ja">${esc(glyph)}</span> ` : ""}${matching() || cl ? "" : esc(answerRom(c))}${v.ok ? "" : ` (you answered: ${esc(v.got)})`}</p>`
       : "";
     const hint = cl ? `<p class="qmnem">${esc(cl[2])}</p>` : "";
-    const m = mnemOf(session.current);
+    const m = mnemOf(c);
     const mnem = m ? `<p class="qmnem">${m}</p>` : "";
-    return `${verdict}${hint}${mnem}<div class="qbtns">
-      <button class="qb again" id="bAgain">Again <kbd>1</kbd></button>
-      <button class="qb" id="bGood">Got it <kbd>2</kbd></button></div>`;
+    const note = cardNote(c.id);
+    const lapses = Srs.record(c.id)?.l || 0;
+    const noteBox = `<div class="qnote-wrap">${note ? `<p class="qnote">Note: ${esc(note)}</p>` : ""}
+      <button type="button" class="linkbtn qnote-btn" id="qnote-btn" aria-expanded="false">${note ? "✎ Edit note" : lapses >= 3 ? `＋ Add a personal hook (missed ×${lapses})` : "＋ Add note"}</button>
+      <div class="qnote-edit" id="qnote-edit" hidden><input id="qnote-in" maxlength="160" placeholder="Your memory hook…" aria-label="Personal memory note" value="${esc(note)}"><button type="button" class="minibtn" id="qnote-save">Save</button></div></div>`;
+    const four = settings.fourGrade && !S.sprinting();
+    const btns = four
+      ? `<div class="qbtns qbtns-4">
+          <button class="qb again" id="bAgain">Again <small>${ivLabel(S.previewInterval(c, 1))}</small> <kbd>1</kbd></button>
+          <button class="qb ghost" id="bHard">Hard <small>${ivLabel(S.previewInterval(c, 2))}</small> <kbd>2</kbd></button>
+          <button class="qb" id="bGood">Good <small>${ivLabel(S.previewInterval(c, 3))}</small> <kbd>3</kbd></button>
+          <button class="qb ghost" id="bEasy">Easy <small>${ivLabel(S.previewInterval(c, 4))}</small> <kbd>4</kbd></button></div>`
+      : `<div class="qbtns">
+          <button class="qb again" id="bAgain">Again <kbd>1</kbd></button>
+          <button class="qb" id="bGood">Got it <kbd>2</kbd></button></div>`;
+    return `${verdict}${hint}${mnem}${noteBox}${btns}`;
   }
 
-  function render() {
+  function render({ quiet = false } = {}) {
     stats();
+    const kbd = document.querySelector("#view-quiz .kbd");
+    if (kbd) {
+      kbd.innerHTML = settings.fourGrade && !S.sprinting()
+        ? `<kbd>space</kbd>/<kbd>enter</kbd> reveal · check &nbsp; <kbd>1</kbd> again &nbsp; <kbd>2</kbd> hard &nbsp; <kbd>3</kbd> good &nbsp; <kbd>4</kbd> easy &nbsp; <kbd>s</kbd> speak &nbsp; <kbd>u</kbd> undo`
+        : `<kbd>space</kbd>/<kbd>enter</kbd> reveal · check &nbsp; <kbd>1</kbd> again &nbsp; <kbd>2</kbd> got it &nbsp; <kbd>s</kbd> speak &nbsp; <kbd>u</kbd> undo`;
+    }
     const c = session.current;
     if (!c) return renderDone();
     if (session.intro) return renderIntro(c);
@@ -202,7 +230,8 @@ const Quiz = (() => {
       <span class="box">${level}</span>
       ${faceHTML(c, session.face)}${controlsHTML()}
     </div>`;
-    session.revealed ? wireRevealed(c) : wirePrompt(c);
+    session.revealed ? wireRevealed(c, quiet) : wirePrompt(c);
+    if (quiet) return;
     if (!session.revealed)
       announce(listening() ? "Listen, then type what you hear." : hearing() ? "Listen, then choose the kana you hear."
         : clozing() ? `Choose the missing particle. ${clozeGloss(c.mean)}`
@@ -263,10 +292,31 @@ const Quiz = (() => {
     if (more) $("qmore").onclick = () => { S.learnMore(more); show(); };
   }
 
-  function wireRevealed(c) {
+  function wireRevealed(c, quiet = false) {
     document.querySelectorAll(".qhide").forEach((e) => e.classList.remove("qhide"));
-    $("bAgain").onclick = () => grade(false);
-    $("bGood").onclick = () => grade(true);
+    $("bAgain").onclick = () => grade(1);
+    if ($("bHard")) $("bHard").onclick = () => grade(2);
+    $("bGood").onclick = () => grade(3);
+    if ($("bEasy")) $("bEasy").onclick = () => grade(4);
+    const nb = $("qnote-btn"), ne = $("qnote-edit"), ni = $("qnote-in"), ns = $("qnote-save");
+    if (nb && ne && ni && ns) {
+      nb.onclick = () => {
+        ne.hidden = !ne.hidden;
+        nb.setAttribute("aria-expanded", String(!ne.hidden));
+        if (!ne.hidden) ni.focus();
+      };
+      const commitNote = () => {
+        saveCardNote(c.id, ni.value);
+        render({ quiet: true });
+        $("qnote-btn")?.focus();
+      };
+      ns.onclick = commitNote;
+      ni.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); commitNote(); }
+        if (e.key === "Escape") { ne.hidden = true; nb.setAttribute("aria-expanded", "false"); nb.focus(); }
+      });
+    }
+    if (quiet) return;
     /* focus the grade the verdict suggests — Enter then continues */
     const v = session.verdict;
     if (v) (v.ok ? $("bGood") : $("bAgain")).focus();
@@ -319,6 +369,7 @@ const Quiz = (() => {
     $("qlearn").checked = settings.learn !== false;
     $("qfonts").checked = !!settings.fonts;
     $("qkanji").checked = !!settings.kanji;
+    $("q4grade").checked = !!settings.fourGrade;
 
     on("qopts-btn", "click", () => {
       const open = $("qopts").hidden;
@@ -331,7 +382,7 @@ const Quiz = (() => {
     const saveSettings = () => S.saveSettings({
       deck: $("qdeck").value, dir: $("qdir").value, mode: $("qmode").value,
       newn: Math.min(50, Math.max(0, +$("qnewn").value || 0)), speak: $("qspeak").checked, learn: $("qlearn").checked,
-      fonts: $("qfonts").checked, kanji: $("qkanji").checked,
+      fonts: $("qfonts").checked, kanji: $("qkanji").checked, fourGrade: $("q4grade").checked,
     });
     const onChange = {
       qdeck: () => {
@@ -351,6 +402,7 @@ const Quiz = (() => {
       qlearn: () => {}, /* takes effect from the next new card */
       qfonts: () => { S.repickFont(); render(); },
       qkanji: () => { render(); },
+      q4grade: () => { render(); },
     };
     Object.entries(onChange).forEach(([id, fn]) =>
       on(id, "change", () => { saveSettings(); fn(); }));
@@ -374,8 +426,10 @@ const Quiz = (() => {
         if (keyboardFocused(t)) return;
         if (!session.revealed && session.current) { e.preventDefault(); session.intro ? learned() : reveal(null); }
       } else if (/^[1-4]$/.test(e.key) && !session.revealed && !session.intro && session.choices[+e.key - 1]) { S.choose(session.choices[+e.key - 1]); render(); }
-      else if (e.key === "1" && session.revealed) grade(false);
-      else if (e.key === "2" && session.revealed) grade(true);
+      else if (e.key === "1" && session.revealed) grade(1);
+      else if (e.key === "2" && session.revealed) grade(settings.fourGrade && !S.sprinting() ? 2 : 3);
+      else if (e.key === "3" && session.revealed && settings.fourGrade && !S.sprinting()) grade(3);
+      else if (e.key === "4" && session.revealed && settings.fourGrade && !S.sprinting()) grade(4);
       else if (e.key === "s" && session.current) speak(session.current);
       else if (e.key === "u") undo();
     });

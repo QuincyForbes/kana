@@ -13,7 +13,7 @@
      fonts   Google Fonts, stale-while-revalidate
 
    VERSION is bumped by tools/bump.js together with the ?v= in the pages.   */
-const VERSION = 29;
+const VERSION = 30;
 const AUDIO_VERSION = 2;
 const SHELL = `kana-shell-v${VERSION}`, AUDIO = `kana-audio-v${AUDIO_VERSION}`, FONTS = 'kana-fonts-v1';
 const PAGES = ['./', 'index.html', 'guide.html', 'trainer.html', 'mnemonics.html', '404.html'];

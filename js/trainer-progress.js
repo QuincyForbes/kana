@@ -10,16 +10,34 @@ const Progress = (() => {
   function stats() {
     const days = Srs.days();
     const streak = streakOf(days);
-    /* due forecast */
+    /* due forecast + 7-day load buckets */
     const now = Date.now(), eod = new Date(); eod.setHours(23, 59, 59, 999);
+    const eodMs = eod.getTime();
+    const weekBuckets = Array(7).fill(0);
     let dueNow = 0, dueTom = 0, dueWeek = 0;
     CARDS.forEach((c) => {
       const p = Srs.record(c.id);
       if (!p) return;
-      if (p.d <= now) dueNow++;
-      else if (p.d <= eod.getTime() + 864e5) dueTom++;
-      else if (p.d <= eod.getTime() + 7 * 864e5) dueWeek++;
+      if (p.d <= now) { dueNow++; weekBuckets[0]++; }
+      else {
+        const dayIdx = p.d <= eodMs ? 0 : Math.ceil((p.d - eodMs) / 864e5);
+        if (dayIdx >= 0 && dayIdx < 7) weekBuckets[dayIdx]++;
+        if (p.d <= eodMs + 864e5) dueTom++;
+        else if (p.d <= eodMs + 7 * 864e5) dueWeek++;
+      }
     });
+    const maxBucket = Math.max(1, ...weekBuckets);
+    const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+    const forecastLabels = weekBuckets.map((cnt, i) => {
+      const d = new Date(); d.setDate(d.getDate() + i);
+      return `${i === 0 ? "Today" : i === 1 ? "Tomorrow" : dayNames[d.getDay()]} ${cnt}`;
+    }).join(", ");
+    const forecastHTML = weekBuckets.map((cnt, i) => {
+      const d = new Date(); d.setDate(d.getDate() + i);
+      const lbl = i === 0 ? "Today" : i === 1 ? "Tmrw" : dayNames[d.getDay()];
+      const h = cnt ? Math.max(10, Math.round((cnt / maxBucket) * 100)) : 0;
+      return `<div class="fcol" title="${lbl}: ${cnt} due"><span class="fcnt">${cnt || ""}</span><div class="ftrack"><i style="height:${h}%"></i></div><span class="flbl">${lbl}</span></div>`;
+    }).join("");
     /* heatmap: last 12 weeks, one column per week */
     const start = new Date(); start.setDate(start.getDate() - 83);
     let heat = "";
@@ -45,6 +63,8 @@ const Progress = (() => {
       </div>
       <p class="pdue"><b class="now">${dueNow}</b> due now · <b>${dueTom}</b> more by tomorrow · <b>${dueWeek}</b> later this week${
         dueNow ? ' <button type="button" class="minibtn" id="pgo">review now →</button>' : ""}</p>
+      <h2 class="phead">Next 7 days</h2>
+      <div class="forecast" role="img" aria-label="Next 7 days due: ${forecastLabels}">${forecastHTML}</div>
       <h2 class="phead">Last 12 weeks</h2>
       <div class="heat" role="img" aria-label="Reviews per day over the last 12 weeks">${heat}</div>`;
     if (dueNow) $("pgo").onclick = () => setMode("quiz");

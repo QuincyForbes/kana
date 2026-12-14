@@ -49,6 +49,7 @@ function setMode(mode, { keepFocus = false } = {}) {
     t.tabIndex = on ? 0 : -1;
   });
   Player.stop();
+  if (typeof Dialogues !== "undefined") Dialogues.stop();
   if (mode !== "quiz") Quiz.leave();
   if (mode !== "shadow") Shadow.stop();
   if (mode === "quiz") Quiz.start();
@@ -80,6 +81,7 @@ if (hashMode === "quiz" && hashArg) Quiz.setDeck(hashArg);
 if (hashMode === "quiz" && hashSub) Quiz.setQuizMode(hashSub);
 StudyView.render();
 StudyView.wire();
+if (typeof Dialogues !== "undefined") Dialogues.wire();
 Quiz.wire();
 Shadow.wire();
 document.querySelectorAll(".tab").forEach((t) => (t.onclick = () => setMode(t.dataset.mode, { keepFocus: true })));
