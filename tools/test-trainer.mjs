@@ -5,7 +5,8 @@ import { loadApp, fakeStorage, checker } from './load-app.mjs';
 
 const { CONFIG, FSRS, levelOf, numToRomaji, numNorm, nextRecord, practiceRecord, cleanProg, cleanDays, cleanNotes,
         mergeProg, mergeDays, mergeNotes, cleanSuspend, cleanBury, migrateIds, streakOf, ymd,
-        customIds, cleanDecks, kanaToRomaji, LEGACY_IDS, pitchPattern, pitchLabel, Decks, Custom } = loadApp();
+        customIds, cleanDecks, kanaToRomaji, LEGACY_IDS, pitchPattern, pitchLabel, Decks, Custom,
+        esc, kataToHira, splitMorae, AudioKit } = loadApp();
 const { is, done } = checker();
 
 /* number readings, including the irregulars */
@@ -344,6 +345,25 @@ is([pitchLabel(0), pitchLabel(1), pitchLabel(3), pitchLabel(3, 3)],
   const exported = Custom.toObsidian(deck);
   is(exported.startsWith('#flashcards/jp/custom/my-n5-deck\n\n'), true, 'Custom.toObsidian emits #flashcards/jp/custom/<slug> header');
   is(Custom.parse(exported), deck.cards, 'Custom.toObsidian -> Custom.parse round-trips cleanly');
+}
+
+/* shared store.js utilities: esc, kataToHira, splitMorae, AudioKit */
+{
+  is(esc(`<b class="x">'&'</b>`), '&lt;b class=&quot;x&quot;&gt;&#39;&amp;&#39;&lt;/b&gt;', 'esc escapes &, <, >, ", and \'');
+  is(esc(42), '42', 'esc coerces non-strings');
+  is(kataToHira('コンニチハ・ティ'), 'こんにちは・てぃ', 'kataToHira converts katakana to hiragana');
+  is(kataToHira('東京あいうABCー'), '東京あいうABCー', 'kataToHira leaves non-katakana intact');
+  is(kataToHira(null), '', 'kataToHira handles nullish input');
+  is(splitMorae('きょう'), ['きょ', 'う'], 'splitMorae attaches small ょ to preceding mora');
+  is(splitMorae('がっこう'), ['が', 'っ', 'こ', 'う'], 'splitMorae keeps small っ as its own mora');
+  is(splitMorae('パーティ'), ['パ', 'ー', 'ティ'], 'splitMorae attaches katakana small combining vowel');
+  is(splitMorae('カップ'), ['カ', 'ッ', 'プ'], 'splitMorae keeps katakana small ッ as its own mora');
+  is([splitMorae(''), splitMorae(null), splitMorae(undefined)], [[], [], []], 'splitMorae handles empty and nullish inputs');
+  is(AudioKit.pickRecorderMime(), '', 'AudioKit.pickRecorderMime returns empty string when MediaRecorder is unavailable');
+  is(AudioKit.pickJaVoice('m'), null, 'AudioKit.pickJaVoice returns null when speechSynthesis is unavailable');
+  const mockAudio = { preservesPitch: false, webkitPreservesPitch: false };
+  AudioKit.applyPitchPreserve(mockAudio);
+  is(mockAudio, { preservesPitch: true, webkitPreservesPitch: true }, 'AudioKit.applyPitchPreserve sets preservesPitch and webkitPreservesPitch');
 }
 
 done();

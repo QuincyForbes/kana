@@ -13,7 +13,6 @@ const StudyView = (() => {
     .replace(/[āâ]/g, "a").replace(/[īî]/g, "i").replace(/[ūû]/g, "u").replace(/[ēê]/g, "e").replace(/[ōô]/g, "o");
   const normQuery = (s) => kataToHira(foldMacrons(s));
   const flatRom = (s) => foldMacrons(s).replace(/ou/g, "o").replace(/([aeiou])\1+/g, "$1");
-  const moraeOf = (s) => (typeof splitMorae === "function" ? splitMorae(s) : [...String(s)]);
 
   const phraseRow = (c) => {
     const ids = c.kana.map((k) => CHAR_ID[k]).filter(Boolean);
@@ -64,8 +63,8 @@ const StudyView = (() => {
       trail.unshift(kCh.pop());
       fCh.pop();
     }
-    const leadM = moraeOf(lead.join(""));
-    const coreM = moraeOf(fCh.join(""));
+    const leadM = splitMorae(lead.join(""));
+    const coreM = splitMorae(fCh.join(""));
     const rtHtml = pat
       ? coreM.map((m, i) => {
           const p = pat[leadM.length + i];
@@ -78,7 +77,7 @@ const StudyView = (() => {
   const kanjiCard = (c) => {
     const kRom = typeof kanaToRomaji === "function" ? (kanaToRomaji(c.furi) || "") : "";
     const key = normQuery(`${c.kanji} ${c.furi} ${c.rom} ${kRom} ${flatRom(c.rom)} ${c.mean}`);
-    const morae = moraeOf(c.furi);
+    const morae = splitMorae(c.furi);
     const ids = morae.map((k) => CHAR_ID[k]).filter(Boolean);
     const acc = PITCH[c.id];
     const pat = acc && acc[0] <= morae.length ? pitchPattern(acc[0], morae.length) : null;
@@ -425,24 +424,18 @@ const StudyView = (() => {
       $("num-verdict").textContent = "";
     }
     if ($("num-check")) {
-      let pending = 0, numCompEnd = 0; /* a second Enter while the verdict shows must not skip a number */
+      let pending = 0; /* a second Enter while the verdict shows must not skip a number */
       const check = () => {
         if (pending) return;
         const want = numToRomaji(numCur);
         const ok = numNorm($("num-in").value) === numNorm(want);
         $("num-verdict").innerHTML = ok
-          ? `<b style="color:var(--rule)"><span lang="ja">正解</span></b>`
+          ? `<b style="color:var(--green)"><span lang="ja">正解</span></b>`
           : `<b style="color:var(--shu)">Incorrect — ${esc(want)}</b>`;
         pending = setTimeout(() => { pending = 0; numNext(); }, ok ? 600 : 2400);
       };
       on("num-check", "click", check);
-      on("num-in", "compositionend", () => { numCompEnd = performance.now(); });
-      on("num-in", "keydown", (e) => {
-        if (e.key === "Enter" && !e.isComposing && e.keyCode !== 229 && performance.now() - numCompEnd >= 100) {
-          e.preventDefault();
-          check();
-        }
-      });
+      bindImeEnter($("num-in"), (e) => { e.preventDefault(); check(); });
       numNext();
     }
 

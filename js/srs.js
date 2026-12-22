@@ -1,3 +1,4 @@
+"use strict";
 /* Shared spaced-repetition core — loaded by the trainer, the guide and the
    landing page so every view reads one record of what you actually know.
    Pure functions: nothing here touches storage or the DOM.                 */

@@ -102,7 +102,6 @@ const Decks = (() => {
    {card: {f, r, m}} for something new (a word from the guide).             */
 const DeckMenu = (() => {
   let el = null, anchor = null;
-  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const position = () => {
     if (!el || !anchor) return;
     if (!anchor.isConnected) return close();

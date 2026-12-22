@@ -10,14 +10,14 @@ import { loadApp, checker } from './load-app.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (f) => readFileSync(join(root, f), 'utf8');
-const { DATA, KANJI, CARDS, DECK_ORDER, RESERVED_DECKS, kanaToRomaji, spokenRom, PITCH, PHRASE_KANJI, PHRASE_CLOZE, DIALOGUES } = loadApp();
+const { DATA, KANJI, CARDS, DECK_ORDER, RESERVED_DECKS, kanaToRomaji, spokenRom, PITCH, PHRASE_KANJI, PHRASE_CLOZE, DIALOGUES, esc, kataToHira, splitMorae } = loadApp();
 const { GOJU, DAKU, YOON, EXTRA, KANA_INFO, TRICKY } =
   new Function('"use strict";\n' + read('js/kana-data.js') + '\n;\nreturn { GOJU, DAKU, YOON, EXTRA, KANA_INFO, TRICKY };')();
 const { ROM2KANA } = new Function('"use strict";\n' + [read('js/kana-data.js'), read('js/guide-data.js'), 'return { ROM2KANA };'].join('\n;\n'))();
 const { WORDS, PAIRS } = new Function('"use strict";\n' + read('js/guide-words.js') + '\n;\nreturn { WORDS, PAIRS };')();
 const STROKES = new Function('"use strict";\n' + read('js/strokes.js') + '\n;\nreturn STROKES;')();
 const SHAPES = new Function('"use strict";\n' + read('js/guide-shapes.js') + '\n;\nreturn SHAPES;')();
-const Conj = new Function('"use strict";\n' + read('js/guide-conj.js') + '\n;\nreturn Conj;')();
+const Conj = new Function('esc', 'kataToHira', '"use strict";\n' + read('js/guide-conj.js') + '\n;\nreturn Conj;')(esc, kataToHira);
 const { is, done } = checker();
 const none = (list, label) => is(list, [], label);
 
@@ -76,14 +76,13 @@ for (const dir of ['audio/ja', 'audio/ja-m']) {
 }
 
 /* ---- pitch accent: only real cards, and an accent that fits the word ---- */
-const morae = (s) => [...s].filter((ch) => !/[ゃゅょャュョぁぃぅぇぉァィゥェォ]/.test(ch)).length;
 const byId = new Map(CARDS.map((c) => [c.id, c]));
 none(Object.keys(PITCH).filter((id) => !['phrase', 'kanji'].includes(byId.get(id)?.type) || byId.get(id).custom), 'every pitch entry belongs to a built-in phrase or kanji card');
 none(Object.entries(PITCH).filter(([id, a]) => {
-  const c = byId.get(id), n = c.type === 'phrase' ? c.kana.length : morae(c.furi);
+  const c = byId.get(id), n = c.type === 'phrase' ? c.kana.length : splitMorae(c.furi).length;
   return !a.length || a.some((x) => !Number.isInteger(x) || x < 0 || x > n);
 }).map(([id]) => id), 'every accent falls within its word (0 = flat, else a mora of it)');
-none(Object.keys(PITCH).filter((id) => byId.get(id).type === 'phrase' && byId.get(id).kana.length !== morae(byId.get(id).kana.join(''))), 'a phrase with a pitch has one box per mora');
+none(Object.keys(PITCH).filter((id) => byId.get(id).type === 'phrase' && byId.get(id).kana.length !== splitMorae(byId.get(id).kana.join('')).length), 'a phrase with a pitch has one box per mora');
 is(Object.keys(PITCH).length > 80, true, 'the accent list covers the common words');
 is([PITCH['p:おはよう'], PITCH['p:ありがとう'], PITCH['k:水']], [[0], [2], [0]], 'spot checks against the dictionary: おはよう flat, ありがとう falls after り, 水 flat');
 

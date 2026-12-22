@@ -68,23 +68,10 @@ const pre = (s) => normalizeInput(s).toLowerCase()
   .replace(/[āīūēōâîûêô]/g, (m) => MACRON[m]).replace(/[^a-z]/g, "");
 const aliasize = (s) => s.replace(ALIAS_RX, (m) => ALIAS_MAP[m]).replace(/m(?=[bpm])/g, "n");
 
-/* Split kana text into morae, attaching small combining kana to their base
-   (small っ/ッ is its own mora). Used for furigana mora counts & readability. */
-const SMALL_MORA = /^[ぁぃぅぇぉゃゅょァィゥェォャュョ]$/;
-function splitMorae(str) {
-  const out = [];
-  for (const ch of String(str || "")) {
-    if (out.length && SMALL_MORA.test(ch)) out[out.length - 1] += ch;
-    else out.push(ch);
-  }
-  return out;
-}
-
 /* Kana input (IME) is also accepted: katakana folds to hiragana on both
    sides, so typing こんにちは or コンニチハ both match. Kanji cards accept
-   the kanji itself or its furigana. */
+   the kanji itself or its furigana. (kataToHira & splitMorae live in store.js.) */
 const jpStrip = (s) => String(s).normalize("NFC").replace(/[\s\u3000・、。？！?!.,「」『』〜~]/g, "");
-const kataToHira = (s) => s.replace(/[ァ-ヶ]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0x60));
 const kanaNorm = (s) => kataToHira(jpStrip(s));
 const expectedKana = (c) => (c.type === "phrase" ? c.kana.join("") : c.type === "kanji" ? c.furi : c.type === "custom" ? (c.reading && /[぀-ヿ]/.test(c.reading) ? c.reading : c.front) : c.char);
 const phraseKanjiText = (c) =>

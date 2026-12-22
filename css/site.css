@@ -95,7 +95,6 @@ body{
 .themebtn .sun{display:none}
 :root[data-theme="dark"] .themebtn .sun{display:block}
 :root[data-theme="dark"] .themebtn .moon{display:none}
-.sitebar a:focus-visible,.themebtn:focus-visible{outline:2px solid var(--c-red);outline-offset:2px}
 @media (hover:hover){
   .sitebar nav a:hover{color:var(--sb-ink);background:var(--sb-line)}
   .themebtn:hover{color:var(--sb-ink);border-color:var(--sb-soft)}
@@ -154,7 +153,6 @@ body{
   background:var(--sb-paper);color:var(--sb-ink);border-radius:2px}
 .deckmenu .dm-new button{font:inherit;font-size:12.5px;padding:6px 11px;border:1px solid var(--sb-accent);
   background:var(--sb-accent);color:var(--sb-paper);border-radius:2px;cursor:pointer}
-.deckmenu :focus-visible{outline:2px solid var(--c-red);outline-offset:2px}
 
 /* ---------- reduced motion ---------- */
 @media (prefers-reduced-motion:reduce){

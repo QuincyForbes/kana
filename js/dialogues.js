@@ -166,12 +166,8 @@ const Dialogues = (() => {
   let run = 0, activeBtn = null, sharedAudio = null, activeLevel = "all", primed = false;
   const SILENT_WAV = "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
 
-  const moraeOf = (s) => (typeof splitMorae === "function" ? splitMorae(s) : [...String(s)]);
-  const normSearch = (s) => {
-    const lo = String(s || "").toLowerCase()
-      .replace(/[āâ]/g, "a").replace(/[īî]/g, "i").replace(/[ūû]/g, "u").replace(/[ēê]/g, "e").replace(/[ōô]/g, "o");
-    return typeof kataToHira === "function" ? kataToHira(lo) : lo;
-  };
+  const normSearch = (s) => kataToHira(String(s || "").toLowerCase()
+    .replace(/[āâ]/g, "a").replace(/[īî]/g, "i").replace(/[ūû]/g, "u").replace(/[ēê]/g, "e").replace(/[ōô]/g, "o"));
   const phraseCardIds = () => {
     const ids = new Set();
     if (typeof CARDS !== "undefined") {
@@ -189,7 +185,7 @@ const Dialogues = (() => {
     let known = 0, total = 0;
     for (const line of dlg.lines) {
       const jp = line[2];
-      const morae = moraeOf(jp);
+      const morae = splitMorae(jp);
       const cids = hasCharMap ? morae.map((m) => CHAR_ID[m]).filter(Boolean) : [];
       const weight = Math.max(1, cids.length);
       total += weight;
@@ -208,10 +204,7 @@ const Dialogues = (() => {
 
   function stop() {
     run++;
-    if (sharedAudio) {
-      sharedAudio.onended = sharedAudio.onpause = sharedAudio.onerror = null;
-      try { sharedAudio.pause(); } catch {}
-    }
+    if (sharedAudio) AudioKit.stopAudio(sharedAudio);
     if (typeof Speech !== "undefined") Speech.stop();
     if (activeBtn) { activeBtn.classList.remove("on"); activeBtn.textContent = "▶ Play dialogue"; }
     activeBtn = null;
@@ -238,32 +231,12 @@ const Dialogues = (() => {
   }
 
   function tryFile(url, stale, rate) {
-    return new Promise((res) => {
-      if (stale()) return res("stopped");
-      if (!sharedAudio) sharedAudio = new Audio();
-      const a = sharedAudio;
-      a.onended = a.onpause = a.onerror = null;
-      try { a.pause(); } catch {}
-      a.muted = false;
-      a.src = url;
-      a.defaultPlaybackRate = rate;
-      a.playbackRate = rate;
-      a.preservesPitch = true;
-      if ("webkitPreservesPitch" in a) a.webkitPreservesPitch = true;
-      let settled = false;
-      const finish = (status) => {
-        if (settled) return;
-        settled = true;
-        if (sharedAudio === a) a.onended = a.onpause = a.onerror = null;
-        res(status);
-      };
-      a.onended = () => finish("ok");
-      a.onpause = () => finish("stopped");
-      a.onerror = () => finish("err");
-      a.play().then(() => {
-        primed = true;
-        if (sharedAudio === a && !settled) a.playbackRate = rate;
-      }).catch((err) => finish(err?.name === "NotAllowedError" ? "blocked" : "err"));
+    if (stale()) return Promise.resolve("stopped");
+    if (!sharedAudio) sharedAudio = new Audio();
+    return AudioKit.playAudioUrl(sharedAudio, url, {
+      rate,
+      isStale: stale,
+      onStart: () => { primed = true; },
     });
   }
 
@@ -454,8 +427,8 @@ const Dialogues = (() => {
         const ok = oi === d.ans;
         a.classList.add(ok ? "ok" : "no");
         a.setAttribute("aria-pressed", "true");
-        a.style.borderColor = ok ? "var(--rule)" : "var(--shu)";
-        a.style.color = ok ? "var(--rule)" : "var(--shu)";
+        a.style.borderColor = ok ? "var(--green)" : "var(--shu)";
+        a.style.color = ok ? "var(--green)" : "var(--shu)";
         const v = q.querySelector(".dlg-verdict");
         v.innerHTML = ok
           ? `<span class="ok"><span lang="ja">正解</span> — that's right.</span>`

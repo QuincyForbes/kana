@@ -59,7 +59,6 @@ h1 .jp{display:block;font-size:.62em;line-height:1.25;margin-top:.22em;letter-sp
 
 /* ---------- section furniture ---------- */
 section{padding-top:44px}
-section[hidden]{display:none}
 section:not([hidden]){animation:panelIn .16s ease}
 @keyframes panelIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 /* the hero belongs to the Chart panel; keep h1 accessible to AT on other panels */
@@ -451,7 +450,6 @@ button:active{transform:scale(.97)}
     --learn-tint:#fff; --known-tint:#fff;
     --sw-learn:#E8D39E; --sw-known:#A7D3B8;
   }
-  body{background:#fff}
   body:not([data-panel="chart"]) .masthead{display:block!important;position:static;width:auto;height:auto;margin:0;padding:44px 0 28px;overflow:visible;clip:auto;clip-path:none;white-space:normal;border-bottom:2px solid var(--ink)}
   section[hidden]{display:block!important}
   section{padding-top:24px}

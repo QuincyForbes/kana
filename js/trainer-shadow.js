@@ -8,10 +8,6 @@ const Shadow = (() => {
   const canRecord = !!(navigator.mediaDevices?.getUserMedia && window.MediaRecorder);
   const MAX_MS = 8000;
   const DLG_MAX_MS = 45000;
-  const MIME_CANDIDATES = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"];
-  const pickMime = () => (typeof MediaRecorder !== "undefined" && typeof MediaRecorder.isTypeSupported === "function"
-    ? MIME_CANDIDATES.find((m) => MediaRecorder.isTypeSupported(m)) || ""
-    : "");
 
   let cur = null, mine = null, mineAudio = null, recorder = null, stream = null, stopTimer = 0, done = 0, lastId = "";
   let recErr = "", showRom = false, starting = false, recGen = 0, playGen = 0, autoGen = 0, autoLoop = false, autoTimer = 0;
@@ -201,7 +197,7 @@ const Shadow = (() => {
     const chunks = [];
     let mr;
     try {
-      const mt = pickMime();
+      const mt = AudioKit.pickRecorderMime();
       mr = mt ? new MediaRecorder(stream, { mimeType: mt }) : new MediaRecorder(stream);
       recorder = mr;
       mr.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };

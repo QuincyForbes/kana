@@ -333,7 +333,6 @@ const Quiz = (() => {
   function wireNoteBox(c) {
     const nb = $("qnote-btn"), ne = $("qnote-edit"), ni = $("qnote-in"), ns = $("qnote-save");
     if (!nb || !ne || !ni || !ns) return;
-    let noteCompEnd = 0;
     nb.onclick = () => {
       ne.hidden = !ne.hidden;
       nb.setAttribute("aria-expanded", String(!ne.hidden));
@@ -349,12 +348,8 @@ const Quiz = (() => {
       $("qnote-btn")?.focus();
     };
     ns.onclick = commitNote;
-    ni.addEventListener("compositionend", () => { noteCompEnd = performance.now(); });
+    bindImeEnter(ni, (e) => { e.preventDefault(); commitNote(); });
     ni.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" && !e.isComposing && e.keyCode !== 229 && performance.now() - noteCompEnd >= 100) {
-        e.preventDefault();
-        commitNote();
-      }
       if (e.key === "Escape") { ne.hidden = true; nb.setAttribute("aria-expanded", "false"); nb.focus(); }
     });
   }
@@ -679,17 +674,14 @@ const Quiz = (() => {
     if (!quiet && (listening() || hearing())) speak(c);
     const input = $("qtype");
     if (input) {
-      let compEndAt = 0;
       if (!quiet) input.focus({ preventScroll: true });
-      input.addEventListener("compositionend", () => { compEndAt = performance.now(); });
       input.addEventListener("keydown", (e) => {
         if ((e.altKey && e.key.toLowerCase() === "s") || e.key === "F2") {
           e.preventDefault();
           speak(c, { slow: e.shiftKey });
-          return;
         }
-        /* Enter that confirms an IME conversion is not "submit" */
-        if (e.key !== "Enter" || e.isComposing || e.keyCode === 229 || performance.now() - compEndAt < 100) return;
+      });
+      bindImeEnter(input, (e) => {
         e.preventDefault();
         e.stopPropagation();
         if (!input.value.trim()) return;

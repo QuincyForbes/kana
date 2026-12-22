@@ -1,3 +1,4 @@
+"use strict";
 /* Kana Guide — interactive chart, detail modal, stroke order, tracing pad,
    audio playback, record & compare, minimal-pair drill, and paneled nav.   */
 (() => {
@@ -9,13 +10,12 @@
   /* single reusable audio element so iOS Safari allows sequential playback
      and a new play always interrupts the previous clip cleanly */
   const audioEl = new Audio();
-  let activeAudio = null;
   let playSeq = 0;
 
   function stopAudio() {
     playSeq++;
-    try { audioEl.pause(); audioEl.currentTime = 0; } catch {}
-    activeAudio = null;
+    AudioKit.stopAudio(audioEl);
+    try { audioEl.currentTime = 0; } catch {}
     try { speechSynthesis.cancel(); } catch {}
   }
 
@@ -63,11 +63,13 @@
     btn.classList.add('on');
     setTimeout(() => btn.classList.remove('on'), Math.max(180, ms));
   }
-  function speakText(text, btn, rate) {
+  function speakText(text, btn, rate, voice) {
     if (!window.speechSynthesis || !text) return false;
     stopAudio();
     const u = new SpeechSynthesisUtterance(text);
     u.lang = 'ja-JP';
+    const v = AudioKit.pickJaVoice(voice);
+    if (v) u.voice = v;
     u.rate = typeof rate === 'number' ? rate : (slowAudio ? 0.6 : 0.85);
     speechSynthesis.speak(u);
     flash(btn, 500);
@@ -83,23 +85,10 @@
     if (n) n.hidden = false;
   }
   function playFile(url, btn, seq, rate) {
-    return new Promise((res) => {
-      if (seq !== playSeq) return res('abort');
-      try { audioEl.pause(); } catch {}
-      audioEl.src = url;
-      audioEl.playbackRate = typeof rate === 'number' ? rate : (slowAudio ? 0.75 : 1);
-      audioEl.preservesPitch = true;
-      audioEl.webkitPreservesPitch = true;
-      activeAudio = audioEl;
-      audioEl.play().then(() => {
-        if (seq !== playSeq) return res('abort');
-        flash(btn, 600);
-        res('ok');
-      }).catch((err) => {
-        if (seq !== playSeq || err?.name === 'AbortError') return res('abort');
-        if (err?.name === 'NotAllowedError') return res('blocked');
-        res('fail');
-      });
+    return AudioKit.playAudioUrl(audioEl, url, {
+      rate: typeof rate === 'number' ? rate : (slowAudio ? 0.75 : 1),
+      isStale: () => seq !== playSeq,
+      onStart: () => flash(btn, 600),
     });
   }
   async function playDirs(text, btn, opts) {
@@ -110,22 +99,22 @@
       : voiceDirs(true);
     for (const dir of dirs) {
       const status = await playFile(dir + encodeURIComponent(text) + '.mp3', btn, seq, opts?.rate);
-      if (status === 'ok' || status === 'abort' || status === 'blocked') return status;
+      if (status === 'ok' || status === 'stopped' || status === 'blocked') return status;
     }
-    return 'fail';
+    return 'error';
   }
   async function play(key, btn) {
     const kana = ROM2KANA[key];
     if (kana) {
       const status = await playDirs(kana, btn);
-      if (status !== 'fail') return;
+      if (status !== 'error') return;
     }
     if (!speakFallback(key, btn)) warnAudio();
   }
   async function playWord(text, btn, opts) {
     const status = await playDirs(text, btn, opts);
-    if (status !== 'fail') return;
-    if (!speakText(text, btn, opts?.rate)) warnAudio();
+    if (status !== 'error') return;
+    if (!speakText(text, btn, opts?.rate, opts?.voice)) warnAudio();
   }
   window.GuideAudio = { playWord, speakText };
 
@@ -194,7 +183,8 @@
       const chunks = [];
       let mr;
       try {
-        mr = new MediaRecorder(stream);
+        const mt = AudioKit.pickRecorderMime();
+        mr = mt ? new MediaRecorder(stream, { mimeType: mt }) : new MediaRecorder(stream);
         this.mr = mr;
         mr.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
         mr.onstop = () => {
@@ -205,7 +195,7 @@
           this.setRecBtnState(btn, false);
           if (gen !== this.gen || !chunks.length) return;
           if (this.url) URL.revokeObjectURL(this.url);
-          this.url = URL.createObjectURL(new Blob(chunks, { type: mr.mimeType || 'audio/webm' }));
+          this.url = URL.createObjectURL(new Blob(chunks, { type: mr.mimeType || mt || 'audio/webm' }));
           const p = document.querySelector('[data-rec-play]');
           if (p) p.hidden = false;
         };
@@ -1034,15 +1024,6 @@
     mid: 'Mid-high (2+)',
     flat: 'Flat / Heiban (0)',
   };
-
-  function splitMorae(kana) {
-    const out = [];
-    for (const ch of kana) {
-      if (/[ゃゅょャュョぁぃぅぇぉァィゥェォ]/.test(ch) && out.length) out[out.length - 1] += ch;
-      else out.push(ch);
-    }
-    return out;
-  }
 
   function renderPitchContour(item) {
     const ms = splitMorae(item.kana);

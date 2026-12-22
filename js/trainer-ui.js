@@ -4,8 +4,6 @@
 
 /* ----------------------------- DOM helpers ------------------------------ */
 const $ = (id) => document.getElementById(id);
-const esc = (s) =>
-  String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const on = (id, ev, fn) => $(id).addEventListener(ev, fn);
 const download = (name, text, type) => {
   const a = document.createElement("a");
@@ -46,46 +44,19 @@ const syncAudioChecks = (voiceId, randId, slowId) => {
 /* Reuse one gesture-unlocked <audio> element so iOS Safari allows sequential
    playback (play-all, shadowing loops) without re-prompting for a gesture. */
 let sharedAudio = null;
-let audioOwner = 0;
-function playClip(text, isStale = () => false, owner = 0, slow = Prefs.slow()) {
-  const from = (dir) => {
-    if (isStale()) return Promise.resolve(null);
-    if (!sharedAudio) sharedAudio = new Audio();
-    const a = sharedAudio;
-    audioOwner = owner;
-    a.onended = a.onpause = a.onerror = null;
-    a.pause();
-    a.src = dir + encodeURIComponent(text) + ".mp3";
-    a.playbackRate = slow ? 0.75 : 1;
-    a.preservesPitch = true;
-    if ("webkitPreservesPitch" in a) a.webkitPreservesPitch = true;
-    return a.play().then(() => a);
-  };
+function playClip(text, isStale = () => false, slow = Prefs.slow()) {
+  if (!sharedAudio) sharedAudio = new Audio();
+  const rate = slow ? 0.75 : 1;
+  const file = encodeURIComponent(text) + ".mp3";
   const [pref, alt] = Prefs.voiceDirs(true);
-  return from(pref)
-    .catch((err) => {
-      if (err?.name === "NotAllowedError") return "blocked";
-      if (isStale()) return null;
-      return from(alt);
-    })
-    .catch((err) => (err?.name === "NotAllowedError" ? "blocked" : null));
+  return AudioKit.playAudioUrl(sharedAudio, pref + file, { rate, isStale }).then((st) => {
+    if (st !== "error" || isStale()) return st;
+    return AudioKit.playAudioUrl(sharedAudio, alt + file, { rate, isStale });
+  });
 }
 const Speech = (() => {
   const supported = "speechSynthesis" in window;
-  let jaVoices = [];
-  const pick = () => {
-    jaVoices = speechSynthesis.getVoices().filter((v) => v.lang?.startsWith("ja"));
-  };
-  const selectVoice = () => {
-    if (!jaVoices.length) pick();
-    const male = Prefs.voice() === "m";
-    const want = male
-      ? /Keita|Otoya|Ichiro|Hattori|Male/i
-      : /Nanami|Kyoko|Haruka|Sayaka|Google 日本語|Female/i;
-    return jaVoices.find((v) => want.test(v.name)) || jaVoices[0] || null;
-  };
-  if (supported) { pick(); speechSynthesis.onvoiceschanged = pick; }
-  let playing = null, turn = 0, curUtt = null, uttTimer = 0, finish = null;
+  let turn = 0, curUtt = null, uttTimer = 0, finish = null;
   const tts = (text, mine, slow = Prefs.slow()) => new Promise((res) => {
     if (!supported || mine !== turn) return res();
     let settled = false;
@@ -103,7 +74,7 @@ const Speech = (() => {
       speechSynthesis.cancel();
       u = new SpeechSynthesisUtterance(text);
       u.lang = "ja-JP";
-      const v = selectVoice();
+      const v = AudioKit.pickJaVoice();
       if (v) u.voice = v;
       u.rate = slow ? 0.6 : 0.85;
       /* keep a strong reference so Chrome doesn't GC the utterance mid-speech */
@@ -119,13 +90,7 @@ const Speech = (() => {
     clearTimeout(uttTimer);
     uttTimer = 0;
     curUtt = null;
-    if (playing) {
-      playing.onended = playing.onpause = playing.onerror = null;
-      try { playing.pause(); } catch {}
-      playing = null;
-    } else if (sharedAudio) {
-      try { sharedAudio.pause(); } catch {}
-    }
+    if (sharedAudio) AudioKit.stopAudio(sharedAudio);
     try { if (supported) speechSynthesis.cancel(); } catch {}
     if (finish) { const fn = finish; finish = null; fn(); }
   }
@@ -137,29 +102,10 @@ const Speech = (() => {
     stop();
     const mine = turn;
     const slow = opts.slow !== undefined ? !!opts.slow : Prefs.slow();
-    return (clip ? playClip(text, () => mine !== turn, mine, slow) : Promise.resolve(null)).then((a) => {
-      if (a === "blocked") return "blocked";
-      if (mine !== turn) {
-        if (a && audioOwner === mine) { try { a.pause(); } catch {} }
-        return;
-      }
-      if (!a) return tts(text, mine, slow);
-      playing = a;
-      return new Promise((res) => {
-        let settled = false;
-        const done = () => {
-          if (settled) return;
-          settled = true;
-          if (playing === a) {
-            a.onended = a.onpause = a.onerror = null;
-            playing = null;
-          }
-          if (finish === done) finish = null;
-          res();
-        };
-        finish = done;
-        a.onended = a.onpause = a.onerror = done;
-      });
+    return (clip ? playClip(text, () => mine !== turn, slow) : Promise.resolve("error")).then((st) => {
+      if (st === "blocked") return "blocked";
+      if (mine !== turn || st === "ok" || st === "stopped") return;
+      return tts(text, mine, slow);
     });
   }
   return { say, stop };

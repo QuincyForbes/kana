@@ -1,3 +1,4 @@
+"use strict";
 /* Shared site chrome — one header (brand, page links, light/dark toggle)
    rendered into the #sitebar element each page places at its top, plus the
    toast helper. Styles live in css/site.css; the theme itself is applied
@@ -59,15 +60,21 @@
       if (!dueBadge) return;
       const prog = readKey('progress', PROG_FALLBACK);
       const suspRaw = readKey('suspend', SUSP_FALLBACK);
-      const susp = new Set(Array.isArray(suspRaw) ? suspRaw : []);
+      const susp = new Set(typeof cleanSuspend === 'function' ? cleanSuspend(suspRaw) : (Array.isArray(suspRaw) ? suspRaw : []));
       const buryRaw = readKey('bury', BURY_FALLBACK);
-      const bury = new Set(buryRaw && typeof buryRaw === 'object' && buryRaw.day === todayYmd() && Array.isArray(buryRaw.ids) ? buryRaw.ids : []);
+      const buryClean = typeof cleanBury === 'function'
+        ? cleanBury(buryRaw)
+        : (buryRaw && typeof buryRaw === 'object' && Array.isArray(buryRaw.ids) ? buryRaw : { day: '', ids: [] });
+      const bury = new Set(buryClean.day === todayYmd() ? buryClean.ids : []);
+      const isDue = typeof isDueRecord === 'function'
+        ? isDueRecord
+        : (r, now) => !!r && (r.d <= now || (r.b === 0 && r.iv === 0));
       let due = 0;
       if (prog && typeof prog === 'object' && !Array.isArray(prog)) {
         const now = Date.now();
         for (const [id, r] of Object.entries(prog)) {
           if (susp.has(id) || bury.has(id)) continue;
-          if (r && typeof r === 'object' && Number.isFinite(r.d) && (r.d <= now || (r.b === 0 && r.iv === 0))) due++;
+          if (r && typeof r === 'object' && Number.isFinite(r.d) && isDue(r, now)) due++;
         }
       }
       if (due > 0) {

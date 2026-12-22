@@ -269,8 +269,6 @@ const QuizSession = (() => {
   };
 
   /* ---- Sentence builder chunks: 3-8 natural Japanese tiles ---- */
-  const escHtml = (s) =>
-    String(s).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
   const STANDALONE_PARTICLES = new Set(["は", "が", "を", "に", "で", "へ", "と", "も", "の", "か", "ね", "よ"]);
   const INNER_PARTICLES = new Set(["は", "が", "を", "に", "で", "へ", "と", "も", "の"]);
   const MULTI_PARTICLES = ["から", "まで"];
@@ -305,7 +303,7 @@ const QuizSession = (() => {
           }
           atoms.push({
             start: pos, end: pos + r.length, kana: r, isKanji: true,
-            html: useKanji ? `<ruby>${escHtml(k)}<rt>${escHtml(r)}</rt></ruby>` : escHtml(r),
+            html: useKanji ? `<ruby>${esc(k)}<rt>${esc(r)}</rt></ruby>` : esc(r),
           });
           pos += r.length;
         } else {
@@ -336,7 +334,7 @@ const QuizSession = (() => {
           }
           for (let j = 0; j < txt.length; j++) {
             const ch = txt[j];
-            atoms.push({ start: pos + j, end: pos + j + 1, kana: ch, isKanji: false, html: escHtml(ch) });
+            atoms.push({ start: pos + j, end: pos + j + 1, kana: ch, isKanji: false, html: esc(ch) });
           }
           pos = segEnd;
         }
@@ -344,7 +342,7 @@ const QuizSession = (() => {
     } else {
       for (let i = 0; i < full.length; i++) {
         const ch = full[i];
-        atoms.push({ start: i, end: i + 1, kana: ch, isKanji: false, html: escHtml(ch) });
+        atoms.push({ start: i, end: i + 1, kana: ch, isKanji: false, html: esc(ch) });
       }
     }
 

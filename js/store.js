@@ -1,9 +1,10 @@
+"use strict";
 /* Everything the apps keep in this browser goes through here: one registry
    of keys, one safe wrapper (localStorage when it's available, a silent
-   in-memory fallback when it's blocked), and the audio preferences the guide
-   and the trainer share. Loaded by every page that reads or writes state.
-   js/theme.js is the one exception — it has to run before anything else
-   loads, so it reads its key directly.                                     */
+   in-memory fallback when it's blocked), the shared pure/UI/audio helpers,
+   and the audio preferences the guide and the trainer share. Loaded by every
+   page that reads or writes state. js/theme.js is the one exception — it has
+   to run before anything else loads, so it reads its key directly.         */
 
 const KEYS = {
   progress: "kanaTrainerProgress.v1",   /* SRS record per card id (js/srs.js)        */
@@ -88,3 +89,138 @@ const Prefs = {
     return male ? ["audio/ja-m/", "audio/ja/"] : ["audio/ja/", "audio/ja-m/"];
   },
 };
+
+/* ------------------------- Shared pure & UI utils ------------------------ */
+const ESC_MAP = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ESC_MAP[c]);
+
+const kataToHira = (s) => String(s ?? "").replace(/[ァ-ヶ]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0x60));
+
+/* Split kana text into morae, attaching small combining kana to their base
+   (small っ/ッ stays its own mora). Used for pitch accent, furigana & readability. */
+const SMALL_MORA = /^[ぁぃぅぇぉゃゅょァィゥェォャュョ]$/;
+function splitMorae(str) {
+  const out = [];
+  for (const ch of String(str || "")) {
+    if (out.length && SMALL_MORA.test(ch)) out[out.length - 1] += ch;
+    else out.push(ch);
+  }
+  return out;
+}
+
+/* Safari-safe IME Enter handler: tracks compositionstart/compositionend plus a
+   100ms grace window so Enter confirming Japanese IME conversion never submits. */
+function bindImeEnter(input, onEnter) {
+  if (!input || typeof onEnter !== "function") return { isComposing: () => false };
+  let composing = false;
+  let compEndAt = -Infinity;
+  const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
+  const isComposing = (e) =>
+    composing || !!e?.isComposing || e?.keyCode === 229 || (now() - compEndAt < 100);
+  input.addEventListener("compositionstart", () => { composing = true; });
+  input.addEventListener("compositionend", () => { composing = false; compEndAt = now(); });
+  input.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" || isComposing(e)) return;
+    onEnter(e);
+  });
+  return { isComposing };
+}
+
+/* ------------------------------ AudioKit --------------------------------- */
+const AudioKit = (() => {
+  const MIME_CANDIDATES = [
+    "audio/webm;codecs=opus",
+    "audio/webm",
+    "audio/mp4",
+    "audio/ogg;codecs=opus",
+    "audio/ogg",
+  ];
+  const activePlays = new WeakMap();
+
+  const pickRecorderMime = () => (typeof MediaRecorder !== "undefined" && typeof MediaRecorder.isTypeSupported === "function"
+    ? MIME_CANDIDATES.find((m) => MediaRecorder.isTypeSupported(m)) || ""
+    : "");
+
+  const pickJaVoice = (gender = Prefs.voice()) => {
+    if (typeof speechSynthesis === "undefined" || typeof speechSynthesis.getVoices !== "function") return null;
+    const ja = speechSynthesis.getVoices().filter((v) => v.lang?.startsWith("ja"));
+    if (!ja.length) return null;
+    const want = gender === "m"
+      ? /Keita|Otoya|Ichiro|Hattori|Male/i
+      : /Nanami|Kyoko|Haruka|Sayaka|Google 日本語|Female/i;
+    return ja.find((v) => want.test(v.name)) || ja[0] || null;
+  };
+  /* trigger async voice list population early in Chromium */
+  if (typeof speechSynthesis !== "undefined" && typeof speechSynthesis.getVoices === "function") {
+    try { speechSynthesis.getVoices(); } catch {}
+  }
+
+  const applyPitchPreserve = (el) => {
+    if (!el) return;
+    el.preservesPitch = true;
+    if ("webkitPreservesPitch" in el) el.webkitPreservesPitch = true;
+  };
+
+  function stopAudio(el) {
+    if (!el) return;
+    const cancel = activePlays.get(el);
+    if (cancel) cancel();
+    try { el.pause(); } catch {}
+  }
+
+  function playAudioUrl(el, url, { rate = 1, isStale = () => false, onStart } = {}) {
+    return new Promise((res) => {
+      if (!el || isStale()) return res("stopped");
+      const prevCancel = activePlays.get(el);
+      if (prevCancel) prevCancel();
+      el.onended = el.onpause = el.onerror = null;
+      try { el.pause(); } catch {}
+      el.muted = false;
+      el.src = url;
+      el.defaultPlaybackRate = rate;
+      el.playbackRate = rate;
+      applyPitchPreserve(el);
+      let settled = false;
+      const finish = (status) => {
+        if (settled) return;
+        settled = true;
+        if (activePlays.get(el) === cancel) activePlays.delete(el);
+        if (el.onended === onEnd) el.onended = null;
+        if (el.onpause === onPause) el.onpause = null;
+        if (el.onerror === onErr) el.onerror = null;
+        res(status);
+      };
+      const cancel = () => finish("stopped");
+      const onEnd = () => finish("ok");
+      const onPause = () => finish("stopped");
+      const onErr = () => finish(isStale() ? "stopped" : "error");
+      activePlays.set(el, cancel);
+      el.onended = onEnd;
+      el.onpause = onPause;
+      el.onerror = onErr;
+      let p;
+      try {
+        p = el.play();
+      } catch (err) {
+        finish(isStale() || err?.name === "AbortError" ? "stopped" : err?.name === "NotAllowedError" ? "blocked" : "error");
+        return;
+      }
+      Promise.resolve(p).then(() => {
+        if (settled) return;
+        if (isStale()) {
+          try { el.pause(); } catch {}
+          finish("stopped");
+          return;
+        }
+        el.playbackRate = rate;
+        if (typeof onStart === "function") onStart();
+      }).catch((err) => {
+        if (isStale() || err?.name === "AbortError") finish("stopped");
+        else if (err?.name === "NotAllowedError") finish("blocked");
+        else finish("error");
+      });
+    });
+  }
+
+  return { pickRecorderMime, pickJaVoice, applyPitchPreserve, stopAudio, playAudioUrl };
+})();

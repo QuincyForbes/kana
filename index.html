@@ -15,11 +15,13 @@
 <meta name="theme-color" content="#F2F3EE" data-light="#F2F3EE" data-dark="#141814">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<script src="js/theme.js?v=34"></script>
+<script src="js/theme.js?v=35"></script>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cstyle%3Etext%7Bfill:%231B221E%7D@media(prefers-color-scheme:dark)%7Btext%7Bfill:%23E7ECE7%7D%7D%3C/style%3E%3Ctext y='.9em' font-size='85'%3Eか%3C/text%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Zen+Old+Mincho:wght@600;900&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Zen+Old+Mincho:wght@600;900&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" onload="this.onload=null;this.rel='stylesheet'">
+<noscript><link href="https://fonts.googleapis.com/css2?family=Zen+Old+Mincho:wght@600;900&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet"></noscript>
+<link rel="stylesheet" href="css/site.css?v=35">
 <style>
 :root{
   /* colours and fonts come from css/site.css, shared with every page */
@@ -84,7 +86,6 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--shu);outline-offset
   .install:hover{background:var(--hira);color:var(--paper)}
 }
 </style>
-<link rel="stylesheet" href="css/site.css?v=34">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -119,9 +120,9 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--shu);outline-offset
     <p class="foot">Open source — <a href="https://github.com/QuincyForbes/kana">code &amp; issues on GitHub</a>.</p>
   </main>
 </div>
-<script src="js/site.js?v=34"></script>
-<script src="js/store.js?v=34"></script>
-<script src="js/srs.js?v=34"></script>
+<script src="js/site.js?v=35"></script>
+<script src="js/store.js?v=35"></script>
+<script src="js/srs.js?v=35"></script>
 <script>
 /* your progress at a glance (the same stored record the trainer writes) */
 function renderProgress() {

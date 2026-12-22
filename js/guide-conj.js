@@ -8,8 +8,8 @@
 const Conj = (() => {
   const uniq = (arr) => [...new Set(arr.filter(Boolean))];
   const asArr = (v) => (Array.isArray(v) ? v : v ? [v] : []);
-  const escHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  const wrapJa = (s) => escHtml(s).replace(/([\u3040-\u30FF\u4E00-\u9FFFー〜]+)/g, '<span lang="ja">$1</span>');
+  const escText = (s) => (typeof esc === "function" ? esc(s) : String(s));
+  const wrapJa = (s) => escText(s).replace(/([\u3040-\u30FF\u4E00-\u9FFFー〜]+)/g, '<span lang="ja">$1</span>');
 
   /* Godan ending transformation table (dictionary-form ending -> stems & forms) */
   const GODAN = {
@@ -288,8 +288,7 @@ const Conj = (() => {
     .replace(ALIAS_RX, (m) => ALIAS[m])
     .replace(/nn(?=$|[^aeiouyn])/g, "n");
 
-  const normKana = (s) => String(s)
-    .replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60))
+  const normKana = (s) => (typeof kataToHira === "function" ? kataToHira(s) : String(s))
     .replace(/[。、！？!?.,\s\u3000]/g, "");
 
   /* Exact forms verified to exist in tools/texts.json (audio/ja/ & audio/ja-m/) */
@@ -320,7 +319,6 @@ const Conj = (() => {
   let weak = loadWeak();
   let filter = "all";
   let cur = null, right = 0, seen = 0, timer = 0;
-  let composing = false, justEnded = 0;
   const el = (id) => (typeof document !== "undefined" ? document.getElementById(id) : null);
 
   function filteredPool() {
@@ -372,7 +370,7 @@ const Conj = (() => {
     cur = candidates[Math.floor(Math.random() * candidates.length)];
 
     const q = el("conj-q"), inp = el("conj-in"), v = el("conj-verdict"), hb = el("conj-hint-box"), hbtn = el("conj-hint");
-    if (q) q.innerHTML = `<b lang="ja">${escHtml(cur.base)}</b> <span>(${wrapJa(cur.mean)})</span> → <em>${wrapJa(cur.target)}</em>`;
+    if (q) q.innerHTML = `<b lang="ja">${escText(cur.base)}</b> <span>(${wrapJa(cur.mean)})</span> → <em>${wrapJa(cur.target)}</em>`;
     if (inp) { inp.value = ""; if (focusInput) inp.focus(); }
     if (v) v.textContent = "";
     if (hb) { hb.hidden = true; hb.textContent = ""; }
@@ -446,8 +444,8 @@ const Conj = (() => {
     syncWeakUI();
 
     el("conj-verdict").innerHTML = ok
-      ? `<span class="ok"><span lang="ja">正解</span> — <b lang="ja">${escHtml(cur.kana)}</b> (${escHtml(cur.rom)})</span>`
-      : `<span class="no">It's <b lang="ja">${escHtml(cur.kana)}</b> (${escHtml(cur.rom)})</span> — ${wrapJa(cur.rule)}`;
+      ? `<span class="ok"><span lang="ja">正解</span> — <b lang="ja">${escText(cur.kana)}</b> (${escText(cur.rom)})</span>`
+      : `<span class="no">It's <b lang="ja">${escText(cur.kana)}</b> (${escText(cur.rom)})</span> — ${wrapJa(cur.rule)}`;
     el("conj-score").textContent = `${right} / ${seen}`;
     speakAnswer(cur.kana);
     timer = setTimeout(() => { timer = 0; next(true); }, ok ? 1000 : 3200);
@@ -468,11 +466,7 @@ const Conj = (() => {
         if (b) setFilter(b.dataset.conjFilter);
       });
     }
-    inp.addEventListener("compositionstart", () => { composing = true; });
-    inp.addEventListener("compositionend", () => { composing = false; justEnded = Date.now(); });
-    inp.addEventListener("keydown", (e) => {
-      if (e.key !== "Enter") return;
-      if (e.isComposing || e.keyCode === 229 || composing || Date.now() - justEnded < 50) return;
+    bindImeEnter(inp, (e) => {
       if (timer) { e.preventDefault(); next(true); }
       else check();
     });
