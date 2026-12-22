@@ -15,7 +15,7 @@ const download = (name, text, type) => {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 };
 /* quiet confirmations, from js/site.js */
-const toast = (msg) => window.kanaToast?.(msg);
+const toast = (msg, ms) => window.kanaToast?.(msg, ms);
 toast.afterReload = (msg) => window.kanaToast?.afterReload(msg);
 /* a hand-edited hash can hold a bare % — never let that take the page down */
 const safeDecode = (s) => { try { return decodeURIComponent(s); } catch { return s; } };
@@ -47,7 +47,7 @@ const syncAudioChecks = (voiceId, randId, slowId) => {
    playback (play-all, shadowing loops) without re-prompting for a gesture. */
 let sharedAudio = null;
 let audioOwner = 0;
-function playClip(text, isStale = () => false, owner = 0) {
+function playClip(text, isStale = () => false, owner = 0, slow = Prefs.slow()) {
   const from = (dir) => {
     if (isStale()) return Promise.resolve(null);
     if (!sharedAudio) sharedAudio = new Audio();
@@ -56,7 +56,7 @@ function playClip(text, isStale = () => false, owner = 0) {
     a.onended = a.onpause = a.onerror = null;
     a.pause();
     a.src = dir + encodeURIComponent(text) + ".mp3";
-    a.playbackRate = Prefs.slow() ? 0.75 : 1;
+    a.playbackRate = slow ? 0.75 : 1;
     a.preservesPitch = true;
     if ("webkitPreservesPitch" in a) a.webkitPreservesPitch = true;
     return a.play().then(() => a);
@@ -86,7 +86,7 @@ const Speech = (() => {
   };
   if (supported) { pick(); speechSynthesis.onvoiceschanged = pick; }
   let playing = null, turn = 0, curUtt = null, uttTimer = 0, finish = null;
-  const tts = (text, mine) => new Promise((res) => {
+  const tts = (text, mine, slow = Prefs.slow()) => new Promise((res) => {
     if (!supported || mine !== turn) return res();
     let settled = false;
     const done = () => {
@@ -105,7 +105,7 @@ const Speech = (() => {
       u.lang = "ja-JP";
       const v = selectVoice();
       if (v) u.voice = v;
-      u.rate = Prefs.slow() ? 0.6 : 0.85;
+      u.rate = slow ? 0.6 : 0.85;
       /* keep a strong reference so Chrome doesn't GC the utterance mid-speech */
       curUtt = u;
       finish = done;
@@ -132,17 +132,18 @@ const Speech = (() => {
   /* speak one text, cutting off whatever was playing. clip: false goes
      straight to browser TTS (text no recorded clip exists for). Resolves to
      "blocked" if autoplay was disallowed, or undefined once finished/stopped. */
-  function say(text, clip = true) {
+  function say(text, clip = true, opts = {}) {
     if (!text) return Promise.resolve();
     stop();
     const mine = turn;
-    return (clip ? playClip(text, () => mine !== turn, mine) : Promise.resolve(null)).then((a) => {
+    const slow = opts.slow !== undefined ? !!opts.slow : Prefs.slow();
+    return (clip ? playClip(text, () => mine !== turn, mine, slow) : Promise.resolve(null)).then((a) => {
       if (a === "blocked") return "blocked";
       if (mine !== turn) {
         if (a && audioOwner === mine) { try { a.pause(); } catch {} }
         return;
       }
-      if (!a) return tts(text, mine);
+      if (!a) return tts(text, mine, slow);
       playing = a;
       return new Promise((res) => {
         let settled = false;

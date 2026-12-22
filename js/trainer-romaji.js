@@ -43,7 +43,6 @@ const ALIAS = [
   ["tti", "cchi"], ["ttya", "ccha"], ["ttyu", "cchu"], ["ttyo", "ccho"],
   ["hhu", "ffu"], ["zzi", "jji"], ["zzya", "jja"], ["zzyu", "jju"], ["zzyo", "jjo"],
   ["si", "shi"], ["ti", "chi"], ["tu", "tsu"], ["hu", "fu"], ["zi", "ji"],
-  ["dzu", "zu"], ["dzi", "ji"],
   ["sya", "sha"], ["syu", "shu"], ["syo", "sho"], ["sye", "she"],
   ["tya", "cha"], ["tyu", "chu"], ["tyo", "cho"], ["tye", "che"],
   ["zya", "ja"], ["zyu", "ju"], ["zyo", "jo"], ["zye", "je"],
@@ -151,16 +150,28 @@ function tokensToRegex(tokens) {
       prevRawRom = r;
       continue;
     }
+    if (k === "ぢ" || k === "ヂ") {
+      parts.push(gem ? "(?:jj|ddz|dd)i" : "(?:j|dz|d)i");
+      prevVowel = "i";
+      prevRawRom = r;
+      continue;
+    }
+    if (k === "づ" || k === "ヅ") {
+      parts.push(gem ? "(?:zz|ddz|dd)u" : "(?:z|dz|d)u");
+      prevVowel = "u";
+      prevRawRom = r;
+      continue;
+    }
     if ((k === "う" || k === "ウ") && !gem && prevRawRom !== "*o" && prevRawRom !== "~" && parts.length) {
       if (prevVowel === "o") {
         parts[parts.length - 1] = parts[parts.length - 1].replace(/o$/, "(?:ou|oo|o)");
-        prevVowel = "u";
+        prevVowel = "";
         prevRawRom = r;
         continue;
       }
       if (prevVowel === "u") {
         parts[parts.length - 1] = parts[parts.length - 1].replace(/u$/, "uu?");
-        prevVowel = "u";
+        prevVowel = "";
         prevRawRom = r;
         continue;
       }

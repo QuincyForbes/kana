@@ -98,7 +98,8 @@ const Conj = (() => {
     .toLowerCase()
     .replace(/[āīūēōâîûêô]/g, (m) => MACRON[m])
     .replace(/[^a-z]/g, "")
-    .replace(ALIAS_RX, (m) => ALIAS[m]);
+    .replace(ALIAS_RX, (m) => ALIAS[m])
+    .replace(/nn(?=$|[^aeiouyn])/g, "n");
 
   const normKana = (s) => String(s)
     .replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60))
@@ -146,8 +147,9 @@ const Conj = (() => {
   }
 
   function speakAnswer(text) {
-    if (RECORDED.has(text) && typeof playWord === "function") playWord(text);
-    else if (typeof speakText === "function") speakText(text);
+    const ga = typeof window !== "undefined" ? window.GuideAudio : null;
+    if (RECORDED.has(text) && ga?.playWord) ga.playWord(text);
+    else if (ga?.speakText) ga.speakText(text);
   }
 
   function check() {

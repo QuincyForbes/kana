@@ -23,7 +23,7 @@ function syncHash() {
 function updateDueBadge(){
   const now = Date.now();
   let due = 0;
-  CARDS.forEach((c) => { const p = Srs.record(c.id); if (p && p.d <= now) due++; });
+  CARDS.forEach((c) => { if (isDueRecord(Srs.record(c.id), now)) due++; });
   document.querySelectorAll('.tab[data-mode="quiz"]').forEach((tab) => {
     let b = tab.querySelector('.badge');
     if (!b) { b = document.createElement('i'); b.className = 'badge'; tab.appendChild(b); }
@@ -32,6 +32,7 @@ function updateDueBadge(){
     /* the badge alone would read as "Quiz 3" */
     if (due) tab.setAttribute('aria-label', `Quiz, ${due} due`); else tab.removeAttribute('aria-label');
   });
+  window.kanaUpdateNavDue?.();
 }
 
 let modeInitialized = false;
@@ -112,6 +113,22 @@ window.addEventListener("hashchange", () => {
   if (m === "study" && arg && arg !== StudyView.current()) StudyView.go(arg);
 });
 
+/* Prune removed custom deck names from DECK_ORDER after another tab updates
+   KEYS.custom (decks.js already reloaded Decks on the same storage event). */
+function syncCustomDeckOrder() {
+  const validCustom = new Set(Custom.decks.map((d) => d.name));
+  for (let i = DECK_ORDER.length - 1; i >= 0; i--) {
+    if (!RESERVED_DECKS.includes(DECK_ORDER[i]) && !validCustom.has(DECK_ORDER[i])) {
+      DECK_ORDER.splice(i, 1);
+    }
+  }
+  Custom.decks.forEach((d) => { if (!DECK_ORDER.includes(d.name)) DECK_ORDER.push(d.name); });
+  if (!QuizSession.isDeck(QuizSession.settings.deck)) {
+    Quiz.setDeck("All decks");
+    if (currentMode === "quiz") Quiz.start();
+  }
+}
+
 /* A second trainer tab writes the same record. Take its version instead
    of overwriting it with this tab's stale copy on the next grade.          */
 window.addEventListener("storage", (e) => {
@@ -126,7 +143,7 @@ window.addEventListener("storage", (e) => {
     return;
   }
   if (e.key === KEYS.custom) {
-    if (typeof Decks.reload === "function") Decks.reload(RESERVED_DECKS);
+    syncCustomDeckOrder();
     if (currentMode === "progress") Progress.render();
     return;
   }
@@ -138,7 +155,7 @@ window.addEventListener("storage", (e) => {
     Quiz.syncPrefs();
     syncAudioChecks("sh-male", "sh-rand", "sh-slow");
     if (typeof Confuse.reload === "function") Confuse.reload();
-    if (typeof Decks.reload === "function") Decks.reload(RESERVED_DECKS);
+    syncCustomDeckOrder();
     Srs.reload();
     updateDueBadge();
     Quiz.refresh();

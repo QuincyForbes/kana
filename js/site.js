@@ -47,14 +47,14 @@
         return rawProg ? JSON.parse(rawProg) : null;
       } catch { return null; }
     };
-    const updateDue = () => {
+    const updateNavDue = () => {
       if (!dueBadge) return;
       const prog = readProg();
       let due = 0;
       if (prog && typeof prog === 'object' && !Array.isArray(prog)) {
         const now = Date.now();
         for (const r of Object.values(prog)) {
-          if (r && typeof r === 'object' && Number.isFinite(r.d) && r.d <= now) due++;
+          if (r && typeof r === 'object' && Number.isFinite(r.d) && (r.d <= now || (r.b === 0 && r.iv === 0))) due++;
         }
       }
       if (due > 0) {
@@ -67,12 +67,13 @@
         if (trainerLink) trainerLink.removeAttribute('aria-label');
       }
     };
-    updateDue();
-    document.addEventListener('DOMContentLoaded', updateDue);
-    window.addEventListener('pageshow', updateDue);
+    window.kanaUpdateNavDue = updateNavDue;
+    updateNavDue();
+    document.addEventListener('DOMContentLoaded', updateNavDue);
+    window.addEventListener('pageshow', updateNavDue);
     window.addEventListener('storage', (e) => {
       const k = typeof KEYS !== 'undefined' ? KEYS.progress : PROG_FALLBACK;
-      if (e.key === null || e.key === k) updateDue();
+      if (e.key === null || e.key === k) updateNavDue();
     });
   }
 

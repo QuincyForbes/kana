@@ -116,12 +116,10 @@ const QuizPanels = (() => {
           for (const k of ["name", "country", "job"])
             if (typeof j.you[k] === "string" && j.you[k].trim()) cleanYou[k] = j.you[k].trim();
         }
-        const prevYou = store.getObj(KEYS.you);
-        const youChanged = JSON.stringify(cleanYou) !== JSON.stringify(prevYou);
         store.set(KEYS.you, cleanYou);
         if (j.settings && typeof j.settings === "object" && !Array.isArray(j.settings)) {
           const patch = {};
-          if (typeof j.settings.deck === "string" && QuizSession.isDeck(j.settings.deck)) patch.deck = j.settings.deck;
+          if (typeof j.settings.deck === "string" && (QuizSession.isDeck(j.settings.deck) || (decks && decks.some((x) => x.name === j.settings.deck)))) patch.deck = j.settings.deck;
           if (["jp", "en", "mix"].includes(j.settings.dir)) patch.dir = j.settings.dir;
           if (["flip", "type", "listen", "match", "hear", "cloze", "mixed"].includes(j.settings.mode)) patch.mode = j.settings.mode;
           if (Number.isFinite(j.settings.newn)) patch.newn = Math.min(50, Math.max(0, Math.round(j.settings.newn)));
@@ -149,7 +147,7 @@ const QuizPanels = (() => {
           if (typeof j.prefs.rand === "boolean") Prefs.setRandVoice(j.prefs.rand);
           if ((j.prefs.theme === "light" || j.prefs.theme === "dark") && window.KanaTheme) window.KanaTheme.set(j.prefs.theme);
         }
-        if ((decksChanged || youChanged) && store.ok) {
+        if (store.ok) {
           toast.afterReload(`Imported ${what}`);
           return location.reload();
         }
@@ -205,6 +203,7 @@ const QuizPanels = (() => {
         alert("Give the deck a name and at least one line: front, reading, meaning");
         return;
       }
+      if (typeof BAD_DECK_NAMES !== "undefined" && BAD_DECK_NAMES.has(name)) { alert(`"${name}" isn't allowed — pick another name.`); return; }
       if (RESERVED_DECKS.includes(name)) { alert(`"${name}" is one of the built-in decks — pick another name.`); return; }
       const total = cards.length + (existing?.refs.length || 0);
       toast.afterReload(`Saved "${name}" — ${total} card${total === 1 ? "" : "s"}`);

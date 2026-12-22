@@ -13,7 +13,7 @@
      fonts   Google Fonts, stale-while-revalidate
 
    VERSION is bumped by tools/bump.js together with the ?v= in the pages.   */
-const VERSION = 31;
+const VERSION = 32;
 const AUDIO_VERSION = 2;
 const SHELL = `kana-shell-v${VERSION}`, AUDIO = `kana-audio-v${AUDIO_VERSION}`, FONTS = 'kana-fonts-v1';
 const CORE_PAGES = ['./', 'index.html', 'guide.html', 'trainer.html', 'mnemonics.html'];
@@ -27,14 +27,14 @@ async function precache() {
   const coreAssets = new Set();
   await Promise.all(CORE_PAGES.map(async (page) => {
     const res = await fetch(page, { cache: 'no-cache' });
-    if (!res.ok) throw new Error(`precache page failed: ${page} (${res.status})`);
+    if (!res.ok || res.status !== 200) throw new Error(`precache page failed: ${page} (${res.status})`);
     await cache.put(page, res.clone());
     for (const m of (await res.text()).matchAll(/(?:src|href)="((?:js|css)\/[^"]+)"/g)) coreAssets.add(m[1]);
   }));
   await Promise.all(OPTIONAL_PAGES.map(async (page) => {
     try {
       const res = await fetch(page, { cache: 'no-cache' });
-      if (res.ok) await cache.put(page, res.clone());
+      if (res.ok && res.status === 200) await cache.put(page, res.clone());
     } catch {}
   }));
   await Promise.all([...coreAssets].map(async (url) => {

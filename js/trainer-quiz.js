@@ -28,24 +28,15 @@ const Quiz = (() => {
     const m = c.type === "char" ? MNEM[BASE_LINK[g]] : null;
     return m ? m[K2H[g] !== undefined ? 1 : 0] : "";
   };
-  let slowRestore = null;
-  const clearSlowOverride = () => { if (slowRestore) { slowRestore(); slowRestore = null; } };
   function speak(c, { slow = false } = {}) {
-    clearSlowOverride();
-    if (slow && !Prefs.slow()) {
-      const orig = Prefs.slow;
-      Prefs.slow = () => true;
-      slowRestore = () => { Prefs.slow = orig; };
-    }
-    const p = Speech.say(speechText(c), hasClip(c));
+    const p = Speech.say(speechText(c), hasClip(c), { slow: slow || Prefs.slow() });
     return Promise.resolve(p).then((res) => {
-      clearSlowOverride();
       if (res === "blocked") {
         const rep = $("bReplay");
         if (rep) rep.textContent = "🔊 Tap to play";
       }
       return res;
-    }, (err) => { clearSlowOverride(); throw err; });
+    });
   }
   /* screen readers hear the prompt and the verdict, not every re-render.
      Clear and re-set after a short tick so consecutive identical prompts still announce. */
@@ -140,7 +131,6 @@ const Quiz = (() => {
   function grade(good) {
     if (!session.current) return;
     Speech.stop();
-    clearSlowOverride();
     S.grade(good);
     if (S.sprinting()) { $("sprint-count").textContent = S.sprintCount(); render(); }
     else show();
@@ -150,7 +140,6 @@ const Quiz = (() => {
   function undo() {
     if (!S.undo()) return;
     Speech.stop();
-    clearSlowOverride();
     render();
     updateDueBadge();
   }
@@ -438,7 +427,7 @@ const Quiz = (() => {
     const deckHasCards = S.deckCards().length > 0;
     const now = Date.now();
     const allDue = settings.deck !== "All decks"
-      ? CARDS.filter((c) => { const p = Srs.record(c.id); return p && p.d <= now; }).length
+      ? CARDS.filter((c) => isDueRecord(Srs.record(c.id), now)).length
       : 0;
     $("qarea").innerHTML = `<div class="qcard"><div class="qdone">
       <p><b>Nothing due.</b> ${r ? `You reviewed ${r} card${r > 1 ? "s" : ""} — nice.` : ""}</p>
@@ -531,15 +520,18 @@ const Quiz = (() => {
         `<optgroup label="${esc(label)}">${items.map((d) => `<option>${esc(d)}</option>`).join("")}</optgroup>`).join("");
       deckSel.value = settings.deck;
     };
-    fillDecks();
-    $("qdir").value = settings.dir;
-    $("qmode").value = settings.mode;
-    $("qnewn").value = settings.newn;
-    $("qspeak").checked = settings.speak;
-    $("qlearn").checked = settings.learn !== false;
-    $("qfonts").checked = !!settings.fonts;
-    $("qkanji").checked = !!settings.kanji;
-    $("q4grade").checked = !!settings.fourGrade;
+    const syncSettingsUI = () => {
+      fillDecks();
+      $("qdir").value = settings.dir;
+      $("qmode").value = settings.mode;
+      $("qnewn").value = settings.newn;
+      $("qspeak").checked = settings.speak;
+      $("qlearn").checked = settings.learn !== false;
+      $("qfonts").checked = !!settings.fonts;
+      $("qkanji").checked = !!settings.kanji;
+      $("q4grade").checked = !!settings.fourGrade;
+    };
+    syncSettingsUI();
 
     on("qopts-btn", "click", () => {
       const open = $("qopts").hidden;
@@ -636,7 +628,7 @@ const Quiz = (() => {
       QuizPanels.showSaved();
       updateOptsBadge();
     });
-    on("qslow", "change", () => { clearSlowOverride(); Prefs.setSlow($("qslow").checked); updateOptsBadge(); });
+    on("qslow", "change", () => { Prefs.setSlow($("qslow").checked); updateOptsBadge(); });
 
     /* collect the card on screen into a deck of your own */
     on("qadd", "click", () => {
@@ -648,6 +640,8 @@ const Quiz = (() => {
       onImport: () => {
         if (S.sprinting()) stopSprint(false, false);
         S.restart();
+        syncSettingsUI();
+        syncPrefs();
         show();
         updateDueBadge();
       },

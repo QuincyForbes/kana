@@ -62,7 +62,7 @@ const TRICKY = [
   {"g":["る","ろ"],"l":["ru","ro"],"p":"る loops at the bottom, ろ doesn't. The route comes back; the road is a dead end."},
   {"g":["れ","わ","ね"],"l":["re","wa","ne"],"p":"Same body, different tail: れ flicks <b>out</b>, わ curls <b>in</b>, ね loops all the way round (the cat's tail)."},
   {"g":["あ","お"],"l":["a","o"],"p":"あ has a cross on top and a smooth inner loop; お starts with one flat bar, loops up-right, and flicks a separate dot on the right."},
-  {"g":["さ","ち"],"l":["sa","chi"],"p":"Look which way the belly opens: さ curves open to the <b>left</b>, while ち curves open to the <b>right</b> (like a 5)."},
+  {"g":["さ","ち"],"l":["sa","chi"],"p":"Look which way the belly bulges: in printed fonts さ curves out to the <b>left</b> (a backwards 5), while ち curves out to the <b>right</b> (like a 5)."},
   {"g":["は","ほ","ま"],"l":["ha","ho","ma"],"p":"All three share the right-side loop: は has <b>one</b> crossbar, ほ has <b>two</b> crossbars (the antenna on the house), and ま has <b>two</b> crossbars with no left vertical pole."},
   {"g":["さ","き"],"l":["sa","ki"],"p":"き has two crossbars, さ has one. Two teeth on the key."},
   {"g":["ク","ワ","ケ","タ"],"l":["ku","wa","ke","ta"],"p":"Look at the top-left: ク starts with a slanted tick, ワ drops straight down on the left, ケ extends a horizontal arm right with a leg from its middle, and タ adds an extra slash inside ク."},

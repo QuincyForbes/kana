@@ -193,6 +193,7 @@ const Custom = {
   },
   /* replace a deck's own cards (the CSV editor); what it has collected stays */
   upsert(name, cards) {
+    if (BAD_DECK_NAMES.has(name)) return;
     const old = Decks.get(name);
     const oldIds = old ? customIds(old) : [];
     if (old) old.cards = cards; else Decks.list.push({ name, cards, refs: [] });

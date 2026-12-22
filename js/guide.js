@@ -65,10 +65,10 @@
   }
   function speakText(text, btn) {
     if (!window.speechSynthesis || !text) return false;
+    stopAudio();
     const u = new SpeechSynthesisUtterance(text);
     u.lang = 'ja-JP';
     u.rate = slowAudio ? 0.6 : 0.85;
-    speechSynthesis.cancel();
     speechSynthesis.speak(u);
     flash(btn, 500);
     return true;
@@ -124,6 +124,7 @@
     if (status !== 'fail') return;
     if (!speakText(text, btn)) warnAudio();
   }
+  window.GuideAudio = { playWord, speakText };
 
   document.addEventListener('click', (e) => {
     const el = e.target;
@@ -240,8 +241,11 @@
     'All decks', 'All characters', 'All phrases', 'Look-alikes', 'Your mix-ups',
     'Hiragana', 'Hiragana combos', 'Katakana', 'Katakana combos', 'Survival kanji',
     'Greetings', 'Please and thank you', 'Yes, no, say that again', 'Introducing yourself',
-    'Shops and food', 'Getting around', 'Numbers and time', 'Hotel and staying',
-    'Help and health', 'Daily words', 'Basic grammar', 'Sentence structure',
+    'Shops and food', 'Getting around', 'Numbers and time', 'Renting and daily life',
+    'If something goes wrong', 'Reacting like a human', 'Katakana you already know',
+    'Reading practice', 'Question words', "Phrases you'll hear", 'Counting things',
+    'Days of the week', 'Essential verbs', 'Essential adjectives', 'Basic grammar',
+    'Sentence structure',
   ];
 
   const HAND_NOTE = {
@@ -613,7 +617,8 @@
           : detail.querySelector(`[data-trace="${glyph}"]`) || detail.querySelector('[data-trace]');
         if (target) target.focus({ preventScroll: true });
       };
-      host.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+      const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      host.scrollIntoView?.({ block: 'nearest', behavior: reducedMotion ? 'auto' : 'smooth' });
     },
   };
   document.addEventListener('click', (e) => {

@@ -87,6 +87,14 @@ is(checkTyped('ie', byId('p:いいえ')), false, 'いいえ rejects ie');
 is(checkTyped('biru', byId('p:ビール')), false, 'ビール rejects biru');
 is(checkTyped('toukyounikimasu', byId('p:とうきょうにいきます')), false, 'とうきょうにいきます rejects toukyounikimasu');
 
+/* doubled う after long o/u (こううん, くううん) */
+const kouun = { type: 'custom', front: '幸運', reading: 'こううん', mean: 'good luck' };
+const kuuun = { type: 'custom', front: '空運', reading: 'くううん', mean: 'air freight' };
+is(checkTyped('kouun', kouun), true, 'こううん accepts kouun');
+is(checkTyped('kon', kouun), false, 'こううん rejects kon');
+is(checkTyped('kuuun', kuuun), true, 'くううん accepts kuuun');
+is(checkTyped('kun', kuuun), false, 'くううん rejects kun');
+
 /* IME nn and Traditional Hepburn mb/mp */
 is(checkTyped('kinnyoubi', byId('p:きんようび')), true, 'きんようび accepts IME nn');
 is(checkTyped('sumimasenn', byId('p:すみません')), true, 'すみません accepts trailing IME nn');
@@ -100,11 +108,23 @@ is(checkTyped('日本', custom), true, 'custom card accepts kanji front');
 
 /* じ/ず vs ぢ/づ strict separation when reading, folded in listen mode */
 is(checkTyped('di', byId('hg-じ')), false, 'じ rejects di');
+is(checkTyped('dzi', byId('hg-じ')), false, 'じ rejects dzi');
 is(checkTyped('du', byId('hg-ず')), false, 'ず rejects du');
+is(checkTyped('dzu', byId('hg-ず')), false, 'ず rejects dzu');
+is(checkTyped('dzi', byId('kt-ジ')), false, 'ジ rejects dzi');
+is(checkTyped('dzu', byId('kt-ズ')), false, 'ズ rejects dzu');
 is(checkTyped('di', byId('hg-ぢ')), true, 'ぢ accepts di');
 is(checkTyped('dzi', byId('hg-ぢ')), true, 'ぢ accepts dzi');
 is(checkTyped('du', byId('hg-づ')), true, 'づ accepts du');
 is(checkTyped('dzu', byId('hg-づ')), true, 'づ accepts dzu');
+const tsuzuku = { type: 'custom', front: '続く', reading: 'つづく', mean: 'to continue' };
+const hanaji = { type: 'custom', front: '鼻血', reading: 'はなぢ', mean: 'nosebleed' };
+is(checkTyped('tsuzuku', tsuzuku), true, 'つづく accepts tsuzuku');
+is(checkTyped('tsuduku', tsuzuku), true, 'つづく accepts tsuduku');
+is(checkTyped('tsudzuku', tsuzuku), true, 'つづく accepts tsudzuku');
+is(checkTyped('hanaji', hanaji), true, 'はなぢ accepts hanaji');
+is(checkTyped('hanadi', hanaji), true, 'はなぢ accepts hanadi');
+is(checkTyped('hanadzi', hanaji), true, 'はなぢ accepts hanadzi');
 is(checkTyped('じ', byId('hg-ぢ'), { listen: true }), true, 'listen mode folds じ → ぢ');
 is(checkTyped('ぢ', byId('hg-じ'), { listen: true }), true, 'listen mode folds ぢ → じ');
 is(checkTyped('ぢ', byId('hg-じ')), false, 'non-listen mode rejects ぢ for じ');

@@ -20,7 +20,7 @@ const Progress = (() => {
     CARDS.forEach((c) => {
       const p = Srs.record(c.id);
       if (!p) return;
-      if (p.d <= now) { dueNow++; weekBuckets[0]++; }
+      if (isDueRecord(p, now)) { dueNow++; weekBuckets[0]++; }
       else if (p.d <= dayEnds[0]) { laterToday++; weekBuckets[0]++; }
       else {
         const idx = dayEnds.findIndex((end) => p.d <= end);

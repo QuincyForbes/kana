@@ -69,6 +69,12 @@ function levelOf(iv) {
   return b;
 }
 
+/* A card is due when its review timestamp has arrived, or it is in
+   intra-session relearning (b === 0 && iv === 0).                         */
+function isDueRecord(p, now = Date.now()) {
+  return !!p && (p.d <= now || (p.b === 0 && p.iv === 0));
+}
+
 /* Records written before FSRS carry a Leitner box instead of a memory
    state. Read one as: stability ≈ the interval the card had earned (the
    old boxes were exactly CONFIG.levels days apart), difficulty nudged up

@@ -284,8 +284,6 @@ const QuizSession = (() => {
     store.set(KEYS.settings, settings);
   }
 
-  const isDueRecord = (p, now) => !!p && (p.d <= now || (p.b === 0 && p.iv === 0));
-
   /* keep: the card already on screen — left out of the queue so it doesn't
      come straight back, and counted against the allowance if it's new      */
   function buildQueue(keep = null) {

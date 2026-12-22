@@ -85,7 +85,7 @@ Changing the *text* of an existing phrase gives it a new id (its old record is o
 
 ## Audio
 
-`audio/ja/` (Nanami, female) and `audio/ja-m/` (Keita, male) hold a clip for every kana mora, phrase, kanji reading, example word and minimal pair, generated with Microsoft neural voices via `edge-tts` at rate −10%. Both apps try the preferred voice, then the other, then browser TTS. Custom decks and the personalised intro phrases have no clips and go straight to browser TTS. Slow-audio (0.75×), voice and random-voice toggles live in the apps.
+`audio/ja/` (Nanami, female) and `audio/ja-m/` (Keita, male) hold a clip for every kana mora, phrase, kanji reading, example word, minimal pair and mini-dialogue line, generated with Microsoft neural voices via `edge-tts` at rate −10%. Both apps try the preferred voice, then the other, then browser TTS. Custom decks and the personalised intro phrases have no clips and go straight to browser TTS. Slow-audio (0.75×), voice and random-voice toggles live in the apps.
 
 To regenerate: `node tools/gen_texts.js` then `python tools/gen_audio.py` (add `--voice ja-JP-KeitaNeural --out audio/ja-m` for the male set).
 
@@ -127,12 +127,14 @@ The first four load the app's DOM-free scripts through `tools/load-app.mjs` and 
 | `kanaTrainerYou.v1` | name / country / job for the personalised intro phrases |
 | `kanaTrainerSprint.v1` | best 60s sprint score per deck |
 | `kanaTrainerConfuse.v1` | glyphs the learner has mixed up in pick-the-kana questions `{right: {wrong: count}}` |
-| `kanaTrainerStudy.v1` | Study toggles `{fade, readable, pitch, kanji}` |
+| `kanaTrainerStudy.v1` | Study toggles `{fade, readable, pitch, kanji, romaji, meaning, furi}` |
 | `kanaTrainerNotes.v1` | personal memory notes per card id `{id: text}` |
 | `kanaTrainerStudySec.v1`, `kanaTrainerSeenSec.v1` | last study section; sections already visited |
 | `kanaTrainerHello.v1` | first-visit pointer dismissed |
+| `kanaTrainerBackup.v1` | timestamp of last exported backup |
 | `kanaOfflineAudio.v1` | which voices were saved for offline use |
 | `kanaGuidePanel.v1` | last guide panel |
+| `kanaGuideMode.v1` | guide script display mode (`both` / `hira` / `kata`) |
 | `kanaVoice.v1`, `kanaGuideAudio.v1` | voice (`f`/`m`) and shared audio prefs `{slow, rand}` |
 | `kanaTheme.v1` | `light` / `dark`; absent = follow the system |
 

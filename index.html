@@ -15,7 +15,7 @@
 <meta name="theme-color" content="#F2F3EE" data-light="#F2F3EE" data-dark="#141814">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<script src="js/theme.js?v=31"></script>
+<script src="js/theme.js?v=32"></script>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cstyle%3Etext%7Bfill:%231B221E%7D@media(prefers-color-scheme:dark)%7Btext%7Bfill:%23E7ECE7%7D%7D%3C/style%3E%3Ctext y='.9em' font-size='85'%3Eか%3C/text%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -84,7 +84,7 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--shu);outline-offset
   .install:hover{background:var(--hira);color:var(--paper)}
 }
 </style>
-<link rel="stylesheet" href="css/site.css?v=31">
+<link rel="stylesheet" href="css/site.css?v=32">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -119,9 +119,9 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--shu);outline-offset
     <p class="foot">Open source — <a href="https://github.com/QuincyForbes/kana">code &amp; issues on GitHub</a>.</p>
   </main>
 </div>
-<script src="js/site.js?v=31"></script>
-<script src="js/store.js?v=31"></script>
-<script src="js/srs.js?v=31"></script>
+<script src="js/site.js?v=32"></script>
+<script src="js/store.js?v=32"></script>
+<script src="js/srs.js?v=32"></script>
 <script>
 /* your progress at a glance (the same stored record the trainer writes) */
 function renderProgress() {
@@ -140,7 +140,7 @@ function renderProgress() {
     }
     const now = Date.now();
     const known = recs.filter((p) => p.b >= CONFIG.knownBox).length;
-    const due = recs.filter((p) => p.d <= now).length;
+    const due = recs.filter((p) => isDueRecord(p, now)).length;
     const streak = streakOf(days);
     el.classList.toggle("done", due === 0);
     el.innerHTML =

@@ -60,12 +60,15 @@ const DIALOGUES = [
 ];
 
 const Dialogues = (() => {
-  let run = 0, activeBtn = null, curAudio = null;
+  let run = 0, activeBtn = null, sharedAudio = null;
 
   function stop() {
     run++;
-    try { curAudio?.pause(); } catch {}
-    curAudio = null;
+    if (sharedAudio) {
+      sharedAudio.onended = sharedAudio.onpause = sharedAudio.onerror = null;
+      try { sharedAudio.pause(); } catch {}
+    }
+    if (typeof Speech !== "undefined") Speech.stop();
     if (activeBtn) { activeBtn.classList.remove("on"); activeBtn.textContent = "▶ Play dialogue"; }
     activeBtn = null;
     document.querySelectorAll(".dlg-line.speaking").forEach((el) => el.classList.remove("speaking"));
@@ -74,14 +77,19 @@ const Dialogues = (() => {
   function tryFile(url, myRun) {
     return new Promise((res) => {
       if (myRun !== run) return res("stopped");
-      const a = new Audio(url);
+      if (!sharedAudio) sharedAudio = new Audio();
+      const a = sharedAudio;
+      a.onended = a.onpause = a.onerror = null;
+      try { a.pause(); } catch {}
+      a.src = url;
       a.playbackRate = Prefs.slow() ? 0.75 : 1;
-      curAudio = a;
+      a.preservesPitch = true;
+      if ("webkitPreservesPitch" in a) a.webkitPreservesPitch = true;
       let settled = false;
       const finish = (status) => {
         if (settled) return;
         settled = true;
-        if (curAudio === a) curAudio = null;
+        if (sharedAudio === a) a.onended = a.onpause = a.onerror = null;
         res(status);
       };
       a.onended = () => finish("ok");
@@ -96,9 +104,10 @@ const Dialogues = (() => {
     const file = encodeURIComponent(text) + ".mp3";
     for (const dir of dirs) {
       const st = await tryFile(dir + file, myRun);
-      if (st === "ok" || st === "stopped" || st === "blocked" || myRun !== run) return;
+      if (st === "blocked") return "blocked";
+      if (st === "ok" || st === "stopped" || myRun !== run) return st;
     }
-    if (myRun === run && typeof Speech !== "undefined") await Speech.say(text, false);
+    if (myRun === run && typeof Speech !== "undefined") return await Speech.say(text, false);
   }
 
   async function togglePlay(dlg, btn) {
@@ -106,7 +115,6 @@ const Dialogues = (() => {
     stop();
     if (same) return;
     Player.stop();
-    Speech.stop();
     const myRun = run;
     activeBtn = btn;
     btn.classList.add("on");
@@ -116,8 +124,9 @@ const Dialogues = (() => {
     for (let i = 0; i < dlg.lines.length; i++) {
       if (myRun !== run) return;
       rows.forEach((r, idx) => r.classList.toggle("speaking", idx === i));
-      await playLine(dlg.lines[i][0], dlg.lines[i][2], myRun);
+      const st = await playLine(dlg.lines[i][0], dlg.lines[i][2], myRun);
       if (myRun !== run) return;
+      if (st === "blocked") break;
       await new Promise((r) => setTimeout(r, 420));
       if (myRun !== run) return;
     }

@@ -10,7 +10,7 @@
   --kana:"Zen Kaku Gothic New",'Noto Sans JP','Hiragino Sans','BIZ UDPGothic','Yu Gothic','Meiryo',sans-serif;
   --hl:rgba(191,214,196,.55);
   --hover:#EFF3EF; --warn-bg:#FBEDE9;
-  --learn-tint:rgba(217,164,65,.14); --known-tint:rgba(46,125,79,.15);
+  --learn-tint:rgba(217,164,65,.14); --known-tint:rgba(46,125,79,.08);
   --sw-learn:rgba(217,164,65,.42); --sw-known:rgba(46,125,79,.42);
   --on-shu:var(--c-on-red); /* text on the red fill */
 }
@@ -62,8 +62,8 @@ section{padding-top:44px}
 section[hidden]{display:none}
 section:not([hidden]){animation:panelIn .16s ease}
 @keyframes panelIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
-/* the hero belongs to the Chart panel; other panels start at their own bar */
-body:not([data-panel="chart"]) .masthead{display:none}
+/* the hero belongs to the Chart panel; keep h1 accessible to AT on other panels */
+body:not([data-panel="chart"]) .masthead{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;border:0}
 body:not([data-panel="chart"]) section{padding-top:30px}
 
 h2{font-family:var(--display);font-weight:600;font-size:clamp(22px,3.4vw,30px);margin:0 0 6px;letter-spacing:-.005em}
@@ -121,7 +121,7 @@ h2{font-family:var(--display);font-weight:600;font-size:clamp(22px,3.4vw,30px);m
 .gh{color:var(--hira)} .gk{color:var(--kata)}
 .gr{font-size:10px;line-height:1.1;letter-spacing:.1em;color:var(--ink-soft);text-transform:lowercase;position:relative;z-index:1}
 .st-mark{position:absolute;top:3px;right:4px;font-size:10px;line-height:1;font-weight:700;z-index:2;pointer-events:none}
-.k-cell.st-known .st-mark{color:var(--hira)}
+.k-cell.st-known .st-mark{color:var(--ink)}
 .k-cell.st-learn .st-mark{color:var(--ink-soft)}
 .empty{aspect-ratio:1;height:100%;border:1px dashed var(--rule-faint);background:transparent}
 /* not on the selected cell — its dark fill has to stay readable */
@@ -401,10 +401,10 @@ button:active{transform:scale(.97)}
     --sw-learn:#E8D39E; --sw-known:#A7D3B8;
   }
   body{background:#fff}
-  body:not([data-panel="chart"]) .masthead{display:block!important}
+  body:not([data-panel="chart"]) .masthead{display:block!important;position:static;width:auto;height:auto;margin:0;padding:44px 0 28px;overflow:visible;clip:auto;clip-path:none;white-space:normal;border-bottom:2px solid var(--ink)}
   section[hidden]{display:block!important}
   section{padding-top:24px}
   .jumpnav,.audiobar,#drill-sec,.toggle,.conjbox,.pairbtns,.pairrow,.pairverdict,
-  .slowbtn,.speak,.warn,#audio-warn,.detail-modal,.strokebtns,table.mini td.play{display:none!important}
+  .slowbtn,.speak,.warn,#audio-warn,.detail-modal,.strokebtns,table.mini td.play,.mini-btn .play{display:none!important}
   .tcard,.rule,.pcard,.afterkana{break-inside:avoid}
 }

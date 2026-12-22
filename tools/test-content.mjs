@@ -10,7 +10,7 @@ import { loadApp, checker } from './load-app.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (f) => readFileSync(join(root, f), 'utf8');
-const { DATA, KANJI, CARDS, kanaToRomaji, spokenRom, PITCH, PHRASE_KANJI, PHRASE_CLOZE, DIALOGUES } = loadApp();
+const { DATA, KANJI, CARDS, DECK_ORDER, RESERVED_DECKS, kanaToRomaji, spokenRom, PITCH, PHRASE_KANJI, PHRASE_CLOZE, DIALOGUES } = loadApp();
 const { GOJU, DAKU, YOON, EXTRA, KANA_INFO, TRICKY } =
   new Function('"use strict";\n' + read('js/kana-data.js') + '\n;\nreturn { GOJU, DAKU, YOON, EXTRA, KANA_INFO, TRICKY };')();
 const { ROM2KANA } = new Function('"use strict";\n' + [read('js/kana-data.js'), read('js/guide-data.js'), 'return { ROM2KANA };'].join('\n;\n'))();
@@ -128,6 +128,7 @@ none(DIALOGUES.flatMap((d) => d.lines.map((l) => l[2])).filter((t) => !listed.ha
   const oishiiPast = Conj.POOL.find((x) => x.base === 'おいしい' && x.target.startsWith('past ('));
   const oishiiNeg = Conj.POOL.find((x) => x.base === 'おいしい' && x.target.startsWith('negative'));
   const tabePast = Conj.POOL.find((x) => x.base === 'たべます' && x.target === 'past');
+  const tabeNeg = Conj.POOL.find((x) => x.base === 'たべます' && x.target === 'negative');
   const kireiNeg = Conj.POOL.find((x) => x.base === 'きれい' && x.target.startsWith('negative'));
   is(Conj.matches('oishiikattadesu', oishiiPast), false, 'guide-conj rejects *oishiikattadesu');
   is(Conj.matches('oishiikunaidesu', oishiiNeg), false, 'guide-conj rejects *oishiikunaidesu');
@@ -135,7 +136,14 @@ none(DIALOGUES.flatMap((d) => d.lines.map((l) => l[2])).filter((t) => !listed.ha
   is(Conj.matches('美味しかったです', oishiiPast), true, 'guide-conj accepts kanji 美味しかったです');
   is(Conj.matches('おいしくありません', oishiiNeg), true, 'guide-conj accepts polite おいしくありません');
   is(Conj.matches('食べました', tabePast), true, 'guide-conj accepts kanji 食べました');
+  is(Conj.matches('tabemasenn', tabeNeg), true, 'guide-conj accepts IME nn (tabemasenn)');
   is(Conj.matches('kirei dewa arimasen', kireiNeg), true, 'guide-conj accepts kirei dewa arimasen');
+
+  const guideJs = read('js/guide.js');
+  const resMatch = guideJs.match(/const GUIDE_RESERVED_DECKS = (\[[\s\S]*?\]);/);
+  const guideReserved = resMatch ? new Function('return ' + resMatch[1])() : [];
+  none(DECK_ORDER.filter((d) => !guideReserved.includes(d)), 'GUIDE_RESERVED_DECKS covers every built-in DECK_ORDER deck');
+  none(RESERVED_DECKS.filter((d) => !guideReserved.includes(d)), 'GUIDE_RESERVED_DECKS covers every built-in RESERVED_DECKS entry');
 }
 
 /* ---- index.html milestone totals match CARDS ---- */
