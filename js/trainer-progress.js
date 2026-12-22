@@ -10,43 +10,50 @@ const Progress = (() => {
   function stats() {
     const days = Srs.days();
     const streak = streakOf(days);
-    /* due forecast + 7-day load buckets */
-    const now = Date.now(), eod = new Date(); eod.setHours(23, 59, 59, 999);
-    const eodMs = eod.getTime();
+    /* due forecast + 7-day load buckets, anchored to local calendar days (DST-safe) */
+    const now = Date.now();
+    const today = new Date(now);
+    const y = today.getFullYear(), m = today.getMonth(), d = today.getDate();
+    const dayEnds = Array.from({ length: 7 }, (_, i) => new Date(y, m, d + i, 23, 59, 59, 999).getTime());
     const weekBuckets = Array(7).fill(0);
-    let dueNow = 0, dueTom = 0, dueWeek = 0;
+    let dueNow = 0, laterToday = 0;
     CARDS.forEach((c) => {
       const p = Srs.record(c.id);
       if (!p) return;
       if (p.d <= now) { dueNow++; weekBuckets[0]++; }
+      else if (p.d <= dayEnds[0]) { laterToday++; weekBuckets[0]++; }
       else {
-        const dayIdx = p.d <= eodMs ? 0 : Math.ceil((p.d - eodMs) / 864e5);
-        if (dayIdx >= 0 && dayIdx < 7) weekBuckets[dayIdx]++;
-        if (p.d <= eodMs + 864e5) dueTom++;
-        else if (p.d <= eodMs + 7 * 864e5) dueWeek++;
+        const idx = dayEnds.findIndex((end) => p.d <= end);
+        if (idx >= 1) weekBuckets[idx]++;
       }
     });
+    const dueTom = weekBuckets[1];
+    const dueWeek = weekBuckets.slice(2).reduce((a, b) => a + b, 0);
     const maxBucket = Math.max(1, ...weekBuckets);
     const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
     const forecastLabels = weekBuckets.map((cnt, i) => {
-      const d = new Date(); d.setDate(d.getDate() + i);
-      return `${i === 0 ? "Today" : i === 1 ? "Tomorrow" : dayNames[d.getDay()]} ${cnt}`;
+      const dt = new Date(y, m, d + i, 12, 0, 0, 0);
+      return `${i === 0 ? "Today" : i === 1 ? "Tomorrow" : dayNames[dt.getDay()]} ${cnt}`;
     }).join(", ");
     const forecastHTML = weekBuckets.map((cnt, i) => {
-      const d = new Date(); d.setDate(d.getDate() + i);
-      const lbl = i === 0 ? "Today" : i === 1 ? "Tmrw" : dayNames[d.getDay()];
+      const dt = new Date(y, m, d + i, 12, 0, 0, 0);
+      const lbl = i === 0 ? "Today" : i === 1 ? "Tmrw" : dayNames[dt.getDay()];
       const h = cnt ? Math.max(10, Math.round((cnt / maxBucket) * 100)) : 0;
       return `<div class="fcol" title="${lbl}: ${cnt} due"><span class="fcnt">${cnt || ""}</span><div class="ftrack"><i style="height:${h}%"></i></div><span class="flbl">${lbl}</span></div>`;
     }).join("");
-    /* heatmap: last 12 weeks, one column per week */
-    const start = new Date(); start.setDate(start.getDate() - 83);
-    let heat = "";
+    /* heatmap: last 12 weeks, one column per week, anchored at local noon to avoid DST skips */
+    const todayNoon = new Date(y, m, d, 12, 0, 0, 0);
+    const start = new Date(todayNoon);
+    start.setDate(start.getDate() - 83);
+    let heat = "", heatReviews = 0, heatDays = 0;
     for (let w = 0; w < 12; w++) {
       heat += '<div class="hw">';
-      for (let d = 0; d < 7; d++) {
-        const dt = new Date(start); dt.setDate(start.getDate() + w * 7 + d);
-        if (dt > new Date()) { heat += "<i></i>"; continue; }
+      for (let day = 0; day < 7; day++) {
+        const dt = new Date(start);
+        dt.setDate(start.getDate() + w * 7 + day);
+        if (dt > todayNoon) { heat += "<i></i>"; continue; }
         const n = days[ymd(dt)] || 0;
+        if (n) { heatReviews += n; heatDays++; }
         heat += `<i class="l${n ? Math.min(4, Math.ceil(n / 10)) : 0}" title="${ymd(dt)}: ${n} reviews"></i>`;
       }
       heat += "</div>";
@@ -61,13 +68,16 @@ const Progress = (() => {
         <div class="nw"><b>${CARDS.length - known - learning}</b><span>unseen</span></div>
         <div class="st"><b>${streak}</b><span>day streak</span></div>
       </div>
-      <p class="pdue"><b class="now">${dueNow}</b> due now · <b>${dueTom}</b> more by tomorrow · <b>${dueWeek}</b> later this week${
+      <p class="pdue"><b class="now">${dueNow}</b> due now${laterToday ? ` · <b>${laterToday}</b> later today` : ""} · <b>${dueTom}</b> tomorrow · <b>${dueWeek}</b> later this week${
         dueNow ? ' <button type="button" class="minibtn" id="pgo">review now →</button>' : ""}</p>
       <h2 class="phead">Next 7 days</h2>
       <div class="forecast" role="img" aria-label="Next 7 days due: ${forecastLabels}">${forecastHTML}</div>
       <h2 class="phead">Last 12 weeks</h2>
-      <div class="heat" role="img" aria-label="Reviews per day over the last 12 weeks">${heat}</div>`;
-    if (dueNow) $("pgo").onclick = () => setMode("quiz");
+      <div class="heat" role="img" aria-label="Reviews per day over the last 12 weeks: ${heatReviews} review${heatReviews === 1 ? "" : "s"} across ${heatDays} active day${heatDays === 1 ? "" : "s"}">${heat}</div>`;
+    if (dueNow) $("pgo").onclick = () => {
+      if (QuizSession.stats().due === 0) Quiz.setDeck("All decks");
+      setMode("quiz");
+    };
   }
 
   function render() {
@@ -95,7 +105,7 @@ const Progress = (() => {
 
     $("pknown").innerHTML = known.length
       ? known.map((c) => li(c)).join("")
-      : `<li class="pempty">Nothing yet — a card counts as learned once its next review is three weeks or more away.</li>`;
+      : `<li class="pempty">Nothing yet — a card counts as known once its next review is three weeks or more away.</li>`;
     $("plapse").innerHTML = lapsed.length
       ? lapsed.map((c) => li(c, ` · missed ×${Srs.record(c.id).l}`)).join("")
       : `<li class="pempty">No repeat offenders. Cards land here after three misses.</li>`;
@@ -133,11 +143,13 @@ const Progress = (() => {
     btn.onclick = () => { Quiz.drillCards(lapsed); setMode("quiz"); };
   }
 
-  on("pstart", "click", () => setMode("quiz"));
-  on("pbars", "click", (e) => {
-    const b = e.target.closest("[data-quizdeck]");
-    if (b) { Quiz.setDeck(b.dataset.quizdeck); setMode("quiz"); }
-  });
+  function wire() {
+    on("pstart", "click", () => setMode("quiz"));
+    on("pbars", "click", (e) => {
+      const b = e.target.closest("[data-quizdeck]");
+      if (b) { Quiz.setDeck(b.dataset.quizdeck); setMode("quiz"); }
+    });
+  }
 
-  return { render };
+  return { render, wire };
 })();

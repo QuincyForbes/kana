@@ -2,18 +2,21 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>かな — Japanese kana</title>
 <meta name="description" content="Learn hiragana and katakana: an interactive guide with mnemonics and audio, plus a spaced-repetition trainer with survival phrases and kanji.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://quincyforbes.github.io/kana/">
 <meta property="og:title" content="かな — learn Japanese kana">
 <meta property="og:description" content="Interactive guide + spaced-repetition trainer, with neural-TTS audio for every character and phrase.">
 <meta property="og:image" content="https://quincyforbes.github.io/kana/og.png">
 <meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://quincyforbes.github.io/kana/">
 <meta name="theme-color" content="#F2F3EE" data-light="#F2F3EE" data-dark="#141814">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<script src="js/theme.js?v=30"></script>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='85'%3Eか%3C/text%3E%3C/svg%3E">
+<script src="js/theme.js?v=31"></script>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cstyle%3Etext%7Bfill:%231B221E%7D@media(prefers-color-scheme:dark)%7Btext%7Bfill:%23E7ECE7%7D%7D%3C/style%3E%3Ctext y='.9em' font-size='85'%3Eか%3C/text%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Zen+Old+Mincho:wght@600;900&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet">
@@ -23,11 +26,16 @@
   --paper:var(--c-paper); --cell:var(--c-surface); --rule:var(--c-line); --rule-faint:var(--c-faint);
   --ink:var(--c-ink); --ink-soft:var(--c-soft); --hira:var(--c-green); --kata:var(--c-blue); --shu:var(--c-red);
   --display:var(--site-display);
+  --lift-shadow:0 6px 18px rgba(20,30,24,.09);
+}
+:root[data-theme="dark"]{
+  --lift-shadow:0 8px 22px rgba(0,0,0,.42);
 }
 *{box-sizing:border-box}
-body{margin:0;color:var(--ink);font-family:var(--site-body);line-height:1.55;min-height:100vh}
-.wrap{max-width:680px;margin:0 auto;padding:0 20px 56px}
+body{margin:0;color:var(--ink);font-family:var(--site-body);line-height:1.55;min-height:100vh;min-height:100dvh}
+.wrap{max-width:680px;margin:0 auto;padding:0 var(--site-gutter) 56px}
 main{padding-top:clamp(30px,9vh,84px)}
+main:focus{outline:none}
 h1{font-family:var(--display);font-weight:900;font-size:clamp(34px,7vw,54px);line-height:1;margin:0 0 6px}
 h1 span{display:block;font-size:.5em;letter-spacing:.34em;color:var(--hira);font-weight:600;margin-top:10px}
 .lede{color:var(--ink-soft);margin:14px 0 26px;font-size:15.5px}
@@ -38,13 +46,13 @@ h1 span{display:block;font-size:.5em;letter-spacing:.34em;color:var(--hira);font
   background:var(--cell);border:1px solid var(--shu);border-left-width:4px;text-decoration:none;color:var(--ink-soft);font-size:14px;
   transition:transform .12s ease,box-shadow .12s ease;
 }
-.resume:hover{transform:translateY(-2px);box-shadow:0 6px 18px rgba(20,30,24,.09)}
 .resume b{color:var(--ink);font-weight:600}
 .resume .due b{color:var(--shu);font-size:17px}
 .resume .go{margin-left:auto;color:var(--shu);font-weight:600;white-space:nowrap}
+.resume.done{border-color:var(--hira)}
+.resume.done .due b,.resume.done .go{color:var(--hira)}
 .path{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:0 0 18px}
 .path a{background:var(--cell);border:1px solid var(--rule);padding:10px 11px;text-decoration:none;color:var(--ink);font-size:12px;display:flex;flex-direction:column;gap:4px}
-.path a:hover{border-color:var(--ink)}
 .path b{font-size:12.5px;font-weight:600}
 .path i{font-style:normal;color:var(--ink-soft);font-size:11px}
 .path span{display:block;height:4px;background:var(--rule-faint);border-radius:2px;overflow:hidden;margin-top:2px}
@@ -56,7 +64,6 @@ a.card{
   padding:20px 24px;margin-bottom:14px;text-decoration:none;color:var(--ink);
   transition:border-color .12s ease,transform .12s ease,box-shadow .12s ease;
 }
-a.card:hover{border-color:var(--ink);transform:translateY(-2px);box-shadow:0 6px 18px rgba(20,30,24,.07)}
 a.card h2{font-family:var(--display);font-size:21px;margin:0 0 4px;font-weight:600}
 a.card p{margin:0;font-size:14px;color:var(--ink-soft)}
 a.card .kana{float:right;font-size:34px;line-height:1;margin-left:16px}
@@ -69,16 +76,21 @@ a.card.p h2,a.card.p .kana{color:var(--shu)}
 .foot{font-size:13px;color:var(--ink-soft);margin:10px 2px 0}
 .foot a{color:var(--hira)}
 .install{font:inherit;font-size:13px;padding:8px 14px;border:1px solid var(--hira);background:var(--cell);color:var(--hira);cursor:pointer}
-.install:hover{background:var(--hira);color:var(--paper)}
-a:focus-visible{outline:2px solid var(--shu);outline-offset:3px}
-@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+a:focus-visible,button:focus-visible{outline:2px solid var(--shu);outline-offset:3px}
+@media (hover:hover){
+  .resume:hover{transform:translateY(-2px);box-shadow:var(--lift-shadow)}
+  .path a:hover{border-color:var(--ink)}
+  a.card:hover{border-color:var(--ink);transform:translateY(-2px);box-shadow:var(--lift-shadow)}
+  .install:hover{background:var(--hira);color:var(--paper)}
+}
 </style>
-<link rel="stylesheet" href="css/site.css?v=30">
+<link rel="stylesheet" href="css/site.css?v=31">
 </head>
 <body>
-<div class="sitebar" id="sitebar"></div>
+<a class="skip" href="#main">Skip to content</a>
+<header class="sitebar" id="sitebar"></header>
 <div class="wrap">
-  <main>
+  <main id="main" tabindex="-1">
     <h1>Every sound in Japanese<span lang="ja">ひらがな・カタカナ</span></h1>
     <p class="lede">Learn the shapes in the guide, then make them automatic in the trainer.</p>
 
@@ -94,7 +106,7 @@ a:focus-visible{outline:2px solid var(--shu);outline-offset:3px}
     <a class="card t" href="trainer.html">
       <span class="kana" lang="ja">ア</span>
       <h2>The Trainer</h2>
-      <p>Real phrases split one kana per box, survival kanji, and a spaced-repetition quiz that tracks every character separately. Progress saves in the browser.</p>
+      <p>Real phrases split one kana per box, survival kanji, shadowing &amp; mini-dialogues, and a spaced-repetition quiz that tracks every character separately. Progress saves in the browser.</p>
     </a>
     <a class="card p" href="mnemonics.html">
       <span class="kana" lang="ja">な</span>
@@ -102,47 +114,70 @@ a:focus-visible{outline:2px solid var(--shu);outline-offset:3px}
       <p>All 92 characters with both scripts' memory hooks on one printable reference — study away from the screen.</p>
     </a>
 
-    <p class="feats">92 characters · 900+ neural-audio clips in two voices · stroke order &amp; tracing · mnemonics · spaced repetition — free, no signup</p>
+    <p class="feats">92 characters · 1,000+ neural-audio clips in two voices · stroke order &amp; tracing · mnemonics · spaced repetition — free, no signup</p>
     <p class="foot"><button type="button" class="install" data-install hidden>Install as an app</button></p>
     <p class="foot">Open source — <a href="https://github.com/QuincyForbes/kana">code &amp; issues on GitHub</a>.</p>
   </main>
 </div>
-<script src="js/site.js?v=30"></script>
-<script src="js/store.js?v=30"></script>
-<script src="js/srs.js?v=30"></script>
+<script src="js/site.js?v=31"></script>
+<script src="js/store.js?v=31"></script>
+<script src="js/srs.js?v=31"></script>
 <script>
 /* your progress at a glance (the same stored record the trainer writes) */
-try {
-  const prog = cleanProg(store.get(KEYS.progress)) || {};
-  const days = store.get(KEYS.days) || {};
-  const recs = Object.values(prog);
-  if (recs.length) {
+function renderProgress() {
+  try {
+    const el = document.getElementById("resume");
+    const path = document.getElementById("path");
+    const startBadge = document.getElementById("start");
+    const prog = cleanProg(store.get(KEYS.progress)) || {};
+    const days = cleanDays(store.get(KEYS.days));
+    const recs = Object.values(prog);
+    if (!recs.length) {
+      el.hidden = true;
+      path.hidden = true;
+      startBadge.hidden = false;
+      return;
+    }
     const now = Date.now();
     const known = recs.filter((p) => p.b >= CONFIG.knownBox).length;
     const due = recs.filter((p) => p.d <= now).length;
     const streak = streakOf(days);
-    const el = document.getElementById("resume");
+    el.classList.toggle("done", due === 0);
     el.innerHTML =
-      `<span class="due"><b>${due}</b> due now</span><span><b>${known}</b> known</span><span><b>${streak}</b>-day streak</span>` +
+      `<span class="due"><b>${due}</b> due now</span><span><b>${known}</b> known</span>` +
+      (streak > 0 ? `<span><b>${streak}</b>-day streak</span>` : "") +
       `<span class="go">${due ? "Review now" : "Keep going"} →</span>`;
     el.hidden = false;
-    document.getElementById("start").hidden = true; /* they've started */
-    /* milestone path across the 4 main learning stages (71 single hiragana, 71 single katakana, 255 phrases, 30 kanji) */
-    const pct = (ids, total) => Math.min(100, Math.round((ids.filter((id) => prog[id]?.b >= 1).length / total) * 100));
+    startBadge.hidden = true; /* they've started */
+
+    /* milestone path across the 4 main learning stages (104 hiragana incl. combos,
+       120 katakana incl. combos & foreign, 255 phrases, 30 survival kanji) */
     const keys = Object.keys(prog);
+    const stageStats = (ids, total) => {
+      const started = ids.filter((id) => prog[id]?.b >= 1).length;
+      const mastered = ids.filter((id) => prog[id]?.b >= CONFIG.knownBox).length;
+      return {
+        pct: Math.min(100, Math.round((started / total) * 100)),
+        mastered,
+      };
+    };
     const stages = [
-      ["Hiragana", "trainer.html#quiz/Hiragana", pct(keys.filter((k) => k.startsWith("hg-") && k.length === 4), 71)],
-      ["Katakana", "trainer.html#quiz/Katakana", pct(keys.filter((k) => k.startsWith("kt-") && k.length === 4), 71)],
-      ["Phrases", "trainer.html#quiz/All%20phrases", pct(keys.filter((k) => k.startsWith("p:")), 255)],
-      ["Kanji", "trainer.html#quiz/Survival%20kanji", pct(keys.filter((k) => k.startsWith("k:")), 30)],
+      ["Hiragana", "trainer.html#quiz/Hiragana", stageStats(keys.filter((k) => k.startsWith("hg-")), 104)],
+      ["Katakana", "trainer.html#quiz/Katakana", stageStats(keys.filter((k) => k.startsWith("kt-") || k.startsWith("kx-")), 120)],
+      ["Phrases", "trainer.html#quiz/All%20phrases", stageStats(keys.filter((k) => k.startsWith("p:")), 255)],
+      ["Kanji", "trainer.html#quiz/Survival%20kanji", stageStats(keys.filter((k) => k.startsWith("k:")), 30)],
     ];
-    const path = document.getElementById("path");
-    path.innerHTML = stages.map(([name, href, p]) =>
-      `<a href="${href}"><b>${name}</b><i>${p}% learned</i><span role="progressbar" aria-label="${name}" aria-valuenow="${p}" aria-valuemin="0" aria-valuemax="100"><em style="width:${p}%"></em></span></a>`
+    path.innerHTML = stages.map(([name, href, s]) =>
+      `<a href="${href}"><b>${name}</b><i>${s.pct}% started${s.mastered ? ` · ${s.mastered} known` : ""}</i><span role="progressbar" aria-label="${name}" aria-valuenow="${s.pct}" aria-valuemin="0" aria-valuemax="100"><em style="width:${s.pct}%"></em></span></a>`
     ).join("");
     path.hidden = false;
-  }
-} catch {}
+  } catch {}
+}
+renderProgress();
+window.addEventListener("pageshow", renderProgress);
+window.addEventListener("storage", (e) => {
+  if (e.key === null || e.key === KEYS.progress || e.key === KEYS.days) renderProgress();
+});
 </script>
 </body>
 </html>

@@ -2,20 +2,26 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Hiragana &amp; katakana mnemonic sheet — printable</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>かな — Mnemonic sheet</title>
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://quincyforbes.github.io/kana/mnemonics.html">
+<meta property="og:title" content="かな — Mnemonic sheet">
+<meta property="og:description" content="Printable hiragana and katakana mnemonic sheet: all 92 characters with a memory hook for each.">
 <meta property="og:image" content="https://quincyforbes.github.io/kana/og.png">
 <meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://quincyforbes.github.io/kana/mnemonics.html">
 <meta name="description" content="Printable hiragana and katakana mnemonic sheet: all 92 characters with a memory hook for each.">
 <meta name="theme-color" content="#F2F3EE" data-light="#F2F3EE" data-dark="#141814">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<script src="js/theme.js?v=30"></script>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='85'%3Eな%3C/text%3E%3C/svg%3E">
+<script src="js/theme.js?v=31"></script>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cstyle%3Etext%7Bfill:%231B221E%7D@media(prefers-color-scheme:dark)%7Btext%7Bfill:%23E7ECE7%7D%7D%3C/style%3E%3Ctext y='.9em' font-size='85'%3Eな%3C/text%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Zen+Old+Mincho:wght@600;900&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
+@page{margin:12mm}
 :root{
   /* colours come from css/site.css (--c-*), shared with every page */
   --paper:var(--c-paper); --cell:var(--c-surface); --rule:var(--c-line); --ink:var(--c-ink); --ink-soft:var(--c-soft);
@@ -27,15 +33,25 @@
 *{box-sizing:border-box}
 body{margin:0;color:var(--ink);font-family:var(--body);font-size:14px;line-height:1.45}
 .wrap{max-width:var(--site-width);margin:0 auto;padding:0 var(--site-gutter) 60px}
-header{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;border-bottom:2px solid var(--ink);padding:26px 0 12px;margin-bottom:8px}
+main:focus{outline:none}
+.page-head{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;border-bottom:2px solid var(--ink);padding:26px 0 12px;margin-bottom:8px}
 h1{font-family:var(--display);font-weight:900;font-size:26px;margin:0}
-header .sub{color:var(--ink-soft);font-size:13px}
-header a{color:var(--hira);font-size:13px}
+.page-head .sub{color:var(--ink-soft);font-size:13px}
 .printbtn{margin-left:auto;border:1px solid var(--ink);background:var(--cell);color:var(--ink);font-family:var(--body);font-size:13px;padding:8px 16px;cursor:pointer}
-.printbtn:hover{background:var(--ink);color:var(--paper)}
 .printbtn:focus-visible{outline:2px solid var(--shu);outline-offset:2px}
-.legend{font-size:12.5px;color:var(--ink-soft);margin:10px 0 18px}
-.legend b.h,header .sub b.h{color:var(--hira)} .legend b.k,header .sub b.k{color:var(--kata)}
+.legend{font-size:12.5px;color:var(--ink-soft);margin:10px 0 14px}
+.legend b.h,.page-head .sub b.h{color:var(--hira)} .legend b.k,.page-head .sub b.k{color:var(--kata)}
+
+/* QoL toolbar: script filter + search */
+.toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 16px}
+.seg{display:inline-flex;border:1px solid var(--ink);background:var(--cell)}
+.seg button{appearance:none;border:0;background:none;font-family:var(--body);font-size:12.5px;letter-spacing:.04em;
+  padding:7px 13px;cursor:pointer;color:var(--ink-soft);border-right:1px solid var(--rule)}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--paper)}
+.search{flex:1;min-width:190px;max-width:300px;font:inherit;font-size:16px;padding:6px 10px;
+  border:1px solid var(--c-input-border,var(--rule));background:var(--cell);color:var(--ink);border-radius:2px}
+.empty-msg{margin:16px 0;font-size:14px;color:var(--ink-soft)}
 
 /* the table is a sheet laid on the grid, so no grid line runs through the text */
 table{border-collapse:collapse;width:100%;background:var(--cell);border:1px solid var(--rule)}
@@ -45,87 +61,151 @@ tbody th.rowgroup{font-family:var(--display);font-size:13px;color:var(--shu);tex
   padding:14px 8px 4px;border-bottom:1px solid var(--rule);letter-spacing:.08em}
 td{padding:7px 8px;border-bottom:1px solid var(--rule-faint);vertical-align:middle}
 td.g{font-family:var(--body);font-size:26px;line-height:1;white-space:nowrap;width:1%}
+td.g a.glink{display:inline-block;padding:2px 4px;text-decoration:none;border-radius:2px}
 td.g .h{color:var(--hira)} td.g .k{color:var(--kata)}
 td.r{font-family:var(--display);font-weight:600;font-size:16px;width:1%;padding-right:14px}
 td.r small{display:block;font-family:var(--body);font-weight:400;font-size:10.5px;color:var(--ink-soft);max-width:20ch}
 td.m{font-size:13px;width:38%}
 td.m strong{font-weight:500;box-shadow:inset 0 -6px 0 var(--hl)}
 tr{break-inside:avoid}
+tr:has(th.rowgroup){break-after:avoid}
+
+/* script filter states */
+table[data-script="hira"] .col-k{display:none}
+table[data-script="kata"] .col-h{display:none}
+table[data-script="hira"] td.m,table[data-script="kata"] td.m{width:76%}
 
 :root[data-theme="dark"]{--rule-faint:#2A332C; --hl:rgba(63,107,84,.55)}
+
+@media (hover:hover){
+  .printbtn:hover{background:var(--ink);color:var(--paper)}
+  td.g a.glink:hover{background:var(--rule-faint)}
+}
+@media (pointer:coarse){
+  .printbtn,.seg button,.search{min-height:44px}
+  td.g a.glink{padding:6px 8px}
+}
 
 /* phones: five columns do not fit — each sound becomes a small card with
    its two hooks stacked beneath, green rule for hiragana, blue for katakana */
 @media screen and (max-width:640px){
   thead{display:none}
   table,tbody{display:block}
-  tr{display:grid;grid-template-columns:auto auto 1fr;gap:4px 14px;align-items:center;padding:12px 0;border-bottom:1px solid var(--rule-faint)}
+  tr{display:grid;grid-template-columns:auto auto 1fr;gap:4px 14px;align-items:center;padding:12px 14px;border-bottom:1px solid var(--rule-faint)}
   tr:has(th.rowgroup){display:block;padding:0;border-bottom:1px solid var(--rule)}
-  tbody th.rowgroup{display:block;border:0;padding:16px 0 6px}
+  tbody th.rowgroup{display:block;border:0;padding:16px 14px 6px}
   td{display:block;border:0;padding:0}
   td.g,td.r{width:auto}
   td.r small{max-width:none}
-  td.m{grid-column:1/-1;width:auto;font-size:14px;padding-left:10px;border-left:3px solid var(--hira)}
-  td.m+td.m{border-left-color:var(--kata)}
+  td.m{grid-column:1/-1;width:auto!important;font-size:14px;padding-left:10px;border-left:3px solid var(--hira)}
+  td.m.col-h::before{content:"Hiragana";display:block;font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--hira);margin-bottom:2px}
+  td.m.col-k{border-left-color:var(--kata)}
+  td.m.col-k::before{content:"Katakana";display:block;font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--kata);margin-bottom:2px}
 }
 
 @media print{
   :root,:root[data-theme="dark"]{--rule-faint:#DDE4DD}
   body{background:#fff;font-size:12px}
   .wrap{max-width:none;padding:0}
-  .printbtn,header a{display:none}
+  .printbtn,.toolbar,.empty-msg{display:none!important}
   h1{font-size:20px}
   td.g{font-size:21px}
+  td.g a.glink{padding:0;color:inherit}
   td.m{font-size:11px}
   td{padding:5px 6px}
   td.m strong{box-shadow:none;text-decoration:underline}
   thead{display:table-header-group}
   table{background:none;border:0}
-  @page{margin:12mm}
+  tr:has(th.rowgroup){break-after:avoid}
 }
 </style>
-<link rel="stylesheet" href="css/site.css?v=30">
+<link rel="stylesheet" href="css/site.css?v=31">
 </head>
 <body>
-<div class="sitebar" id="sitebar"></div>
+<a class="skip" href="#main">Skip to content</a>
+<header class="sitebar" id="sitebar"></header>
 <div class="wrap">
-<header>
+<main id="main" tabindex="-1">
+<header class="page-head">
   <h1>Hiragana &amp; katakana mnemonics</h1>
   <span class="sub">46 sounds · <b class="h">hiragana</b> + <b class="k">katakana</b> · one picture each</span>
   <button class="printbtn" type="button" onclick="window.print()">Print</button>
 </header>
-<p class="legend"><b class="h">Green</b> is hiragana, <b class="k">blue</b> is katakana. The highlighted word is the picture to hang the shape on — read the row, close your eyes, redraw the shape from the picture.</p>
-<table id="sheet">
-  <thead><tr><th>Hiragana</th><th>Katakana</th><th>Romaji</th><th>Hiragana mnemonic</th><th>Katakana mnemonic</th></tr></thead>
+<p class="legend"><b class="h">Green</b> is hiragana, <b class="k">blue</b> is katakana. The highlighted word is the picture to hang the shape on — read the row, close your eyes, redraw the shape from the picture. Tap any character to open its stroke order and audio in the guide.</p>
+<div class="toolbar">
+  <div class="seg" role="group" aria-label="Script filter">
+    <button type="button" data-script="both" aria-pressed="true">Both</button>
+    <button type="button" data-script="hira" aria-pressed="false">Hiragana</button>
+    <button type="button" data-script="kata" aria-pressed="false">Katakana</button>
+  </div>
+  <input class="search" id="sheet-filter" type="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Filter by romaji or kana…" aria-label="Filter by romaji or kana">
+</div>
+<table id="sheet" data-script="both">
+  <thead><tr><th class="col-h">Hiragana</th><th class="col-k">Katakana</th><th>Romaji</th><th class="col-h">Hiragana mnemonic</th><th class="col-k">Katakana mnemonic</th></tr></thead>
   <tbody></tbody>
 </table>
+<p class="empty-msg" id="sheet-empty" hidden>No matching characters.</p>
+</main>
 </div>
-<script src="js/site.js?v=30"></script>
-<script src="js/kana-data.js?v=30"></script>
-<script src="js/guide-data.js?v=30"></script>
+<script src="js/site.js?v=31"></script>
+<script src="js/kana-data.js?v=31"></script>
+<script src="js/guide-data.js?v=31"></script>
 <script>
 const NAMES = {'—':'Vowels','K':'K row','S':'S row','T':'T row','N':'N row','H':'H row',
                'M':'M row','Y':'Y row','R':'R row','W':'W row'};
-let html = '', lastLabel = '';
+let html = '', lastLabel = '', groupIdx = -1;
 K.forEach((row, ri) => {
   /* the final ん row shares the letter N with the na-row — label it distinctly */
-  const label = ri === K.length - 1 ? 'ん — the lone consonant' : (NAMES[row.r] || row.r);
+  const label = ri === K.length - 1 ? '<span lang="ja">ん</span> — the lone consonant' : (NAMES[row.r] || row.r);
   if (label !== lastLabel) {
-    html += `<tr><th class="rowgroup" colspan="5">${label}</th></tr>`;
+    groupIdx++;
+    html += `<tr data-group-head="${groupIdx}"><th class="rowgroup" colspan="5">${label}</th></tr>`;
     lastLabel = label;
   }
   row.c.forEach(c => {
     if (!c) return;
-    html += `<tr>
-      <td class="g"><span class="h" lang="ja">${c.h}</span></td>
-      <td class="g"><span class="k" lang="ja">${c.k}</span></td>
+    const key = `${c.r} ${c.d} ${c.h} ${c.k}`.toLowerCase();
+    html += `<tr data-group="${groupIdx}" data-key="${key}">
+      <td class="g col-h"><a class="glink h" href="guide.html#c=${c.r}" aria-label="${c.d} hiragana — open in guide"><span lang="ja">${c.h}</span></a></td>
+      <td class="g col-k"><a class="glink k" href="guide.html#c=${c.r}" aria-label="${c.d} katakana — open in guide"><span lang="ja">${c.k}</span></a></td>
       <td class="r">${c.d}${c.s ? `<small>${c.s}</small>` : ''}</td>
-      <td class="m">${c.mh}</td>
-      <td class="m">${c.mk}</td>
+      <td class="m col-h">${c.mh}</td>
+      <td class="m col-k">${c.mk}</td>
     </tr>`;
   });
 });
-document.querySelector('#sheet tbody').innerHTML = html;
+const sheet = document.getElementById('sheet');
+const tbody = sheet.querySelector('tbody');
+tbody.innerHTML = html;
+
+document.querySelectorAll('.seg button[data-script]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const s = btn.dataset.script;
+    sheet.dataset.script = s;
+    document.querySelectorAll('.seg button[data-script]').forEach((b) =>
+      b.setAttribute('aria-pressed', String(b === btn)));
+  });
+});
+
+const filterInput = document.getElementById('sheet-filter');
+const emptyMsg = document.getElementById('sheet-empty');
+filterInput.addEventListener('input', () => {
+  const q = filterInput.value.trim().toLowerCase();
+  const visibleByGroup = new Map();
+  let totalVisible = 0;
+  tbody.querySelectorAll('tr[data-key]').forEach((tr) => {
+    const match = !q || tr.dataset.key.includes(q);
+    tr.hidden = !match;
+    if (match) {
+      totalVisible++;
+      visibleByGroup.set(tr.dataset.group, true);
+    }
+  });
+  tbody.querySelectorAll('tr[data-group-head]').forEach((tr) => {
+    tr.hidden = !visibleByGroup.has(tr.dataset.groupHead);
+  });
+  emptyMsg.hidden = totalVisible > 0;
+});
 </script>
 </body>
 </html>

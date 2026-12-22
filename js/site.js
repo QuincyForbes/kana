@@ -5,7 +5,8 @@
 (function () {
   const bar = document.getElementById('sitebar');
   if (bar) {
-    const here = location.pathname.split('/').pop() || 'index.html';
+    const raw = location.pathname.split('/').pop() || 'index.html';
+    const here = raw.includes('.') ? raw : raw + '.html';
     const links = [
       ['guide.html', 'Guide'],
       ['trainer.html', 'Trainer'],
@@ -14,10 +15,10 @@
     const SUN = '<svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg>';
     const MOON = '<svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.2A8 8 0 0 1 9.8 4a8 8 0 1 0 10.2 10.2z"/></svg>';
     bar.innerHTML =
-      `<a class="brand" href="index.html"${here === 'index.html' ? ' aria-current="page"' : ''} aria-label="かな — home" lang="ja">か<span>な</span></a>` +
+      `<a class="brand" href="./"${here === 'index.html' ? ' aria-current="page"' : ''} aria-label="Kana — home"><span lang="ja">か<span class="accent">な</span></span></a>` +
       '<nav aria-label="Site">' +
       links.map(([href, label]) =>
-        `<a href="${href}"${href === here ? ' aria-current="page"' : ''}>${label}</a>`).join('') +
+        `<a href="${href}"${href === here ? ' aria-current="page"' : ''}>${label}${href === 'trainer.html' ? '<span class="nav-due" id="nav-due" hidden></span>' : ''}</a>`).join('') +
       '</nav>' +
       `<button class="themebtn" id="themebtn" type="button">${SUN}${MOON}</button>`;
 
@@ -34,6 +35,45 @@
       theme.onChange(label);
       btn.addEventListener('click', () => theme.toggle());
     }
+
+    /* subtle due-count badge on the Trainer nav link */
+    const dueBadge = document.getElementById('nav-due');
+    const trainerLink = dueBadge && dueBadge.closest('a');
+    const PROG_FALLBACK = 'kanaTrainerProgress.v1';
+    const readProg = () => {
+      try {
+        if (typeof store !== 'undefined' && typeof KEYS !== 'undefined') return store.get(KEYS.progress);
+        const rawProg = localStorage.getItem(PROG_FALLBACK);
+        return rawProg ? JSON.parse(rawProg) : null;
+      } catch { return null; }
+    };
+    const updateDue = () => {
+      if (!dueBadge) return;
+      const prog = readProg();
+      let due = 0;
+      if (prog && typeof prog === 'object' && !Array.isArray(prog)) {
+        const now = Date.now();
+        for (const r of Object.values(prog)) {
+          if (r && typeof r === 'object' && Number.isFinite(r.d) && r.d <= now) due++;
+        }
+      }
+      if (due > 0) {
+        dueBadge.textContent = due > 99 ? '99+' : String(due);
+        dueBadge.hidden = false;
+        if (trainerLink) trainerLink.setAttribute('aria-label', `Trainer (${due} due)`);
+      } else {
+        dueBadge.textContent = '';
+        dueBadge.hidden = true;
+        if (trainerLink) trainerLink.removeAttribute('aria-label');
+      }
+    };
+    updateDue();
+    document.addEventListener('DOMContentLoaded', updateDue);
+    window.addEventListener('pageshow', updateDue);
+    window.addEventListener('storage', (e) => {
+      const k = typeof KEYS !== 'undefined' ? KEYS.progress : PROG_FALLBACK;
+      if (e.key === null || e.key === k) updateDue();
+    });
   }
 
   /* ---- offline support (sw.js) ----

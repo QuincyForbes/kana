@@ -29,11 +29,14 @@ def peak(p):
     return float(np.abs(y).max())
 
 async def synth(text, dest):
+    last_err = None
     for a in range(8):
         try:
             await edge_tts.Communicate(text, VOICE, rate="-10%").save(str(dest)); return True
-        except Exception:
+        except Exception as e:
+            last_err = e
             await asyncio.sleep(2 * (a + 1))
+    print(f"SYNTH FAIL {text!r}: {last_err}", file=sys.stderr)
     return False
 
 async def main():
@@ -52,6 +55,7 @@ async def main():
             if best[1] is None:
                 print("STILL QUIET", t, round(best[0], 3)); continue
             (OUT / f"{t}.mp3").write_bytes(best[2]); overrides[t] = best[1]
+            OVR.write_text(json.dumps(overrides, ensure_ascii=False, indent=1), encoding="utf8")
             print(t, repr(best[1]), round(best[0], 2), "" if best[0] >= GOOD else "(weak)")
     OVR.write_text(json.dumps(overrides, ensure_ascii=False, indent=1), encoding="utf8")
 
@@ -59,6 +63,8 @@ def normalise():
     n = 0
     for f in sorted(OUT.glob("*.mp3")):
         y, sr = sf.read(str(f), dtype="float32")
+        if y.ndim > 1:
+            y = y.mean(axis=1)
         pk = float(np.abs(y).max())
         if pk <= 0 or pk >= NORM_BELOW: continue
         y = np.clip(y * min(TARGET / pk, MAXGAIN), -1, 1)

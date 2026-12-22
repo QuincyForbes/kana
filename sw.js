@@ -13,27 +13,50 @@
      fonts   Google Fonts, stale-while-revalidate
 
    VERSION is bumped by tools/bump.js together with the ?v= in the pages.   */
-const VERSION = 30;
+const VERSION = 31;
 const AUDIO_VERSION = 2;
 const SHELL = `kana-shell-v${VERSION}`, AUDIO = `kana-audio-v${AUDIO_VERSION}`, FONTS = 'kana-fonts-v1';
-const PAGES = ['./', 'index.html', 'guide.html', 'trainer.html', 'mnemonics.html', '404.html'];
+const CORE_PAGES = ['./', 'index.html', 'guide.html', 'trainer.html', 'mnemonics.html'];
+const OPTIONAL_PAGES = ['404.html'];
 const EXTRAS = ['manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 
-/* Cache each page and everything it loads. The asset list is read out of
-   the pages themselves, so adding a script to a page needs no change here. */
+/* Cache each page and everything it loads. Core HTML and core JS/CSS must
+   succeed so a broken install never replaces a working offline cache.      */
 async function precache() {
   const cache = await caches.open(SHELL);
-  const assets = new Set(EXTRAS);
-  await Promise.all(PAGES.map(async (page) => {
+  const coreAssets = new Set();
+  await Promise.all(CORE_PAGES.map(async (page) => {
     const res = await fetch(page, { cache: 'no-cache' });
-    if (!res.ok) return;
+    if (!res.ok) throw new Error(`precache page failed: ${page} (${res.status})`);
     await cache.put(page, res.clone());
-    for (const m of (await res.text()).matchAll(/(?:src|href)="((?:js|css)\/[^"]+)"/g)) assets.add(m[1]);
+    for (const m of (await res.text()).matchAll(/(?:src|href)="((?:js|css)\/[^"]+)"/g)) coreAssets.add(m[1]);
   }));
-  await Promise.all([...assets].map((url) => cache.add(url).catch(() => {})));
+  await Promise.all(OPTIONAL_PAGES.map(async (page) => {
+    try {
+      const res = await fetch(page, { cache: 'no-cache' });
+      if (res.ok) await cache.put(page, res.clone());
+    } catch {}
+  }));
+  await Promise.all([...coreAssets].map(async (url) => {
+    const res = await fetch(url, { cache: 'no-cache' });
+    if (!res.ok || res.status !== 200) throw new Error(`precache asset failed: ${url} (${res.status})`);
+    await cache.put(url, res);
+  }));
+  await Promise.all(EXTRAS.map(async (url) => {
+    try {
+      const res = await fetch(url, { cache: 'no-cache' });
+      if (res.ok && res.status === 200) await cache.put(url, res);
+    } catch {}
+  }));
 }
 
-self.addEventListener('install', (e) => e.waitUntil(precache().then(() => self.skipWaiting())));
+self.addEventListener('install', (e) => e.waitUntil(
+  precache().then(() => {
+    /* First install activates immediately; upgrades wait for active tabs to
+       reload so old HTML never fetches mismatched new-version scripts.      */
+    if (!self.registration.active) return self.skipWaiting();
+  })
+));
 
 self.addEventListener('activate', (e) => e.waitUntil((async () => {
   for (const key of await caches.keys())
@@ -43,31 +66,57 @@ self.addEventListener('activate', (e) => e.waitUntil((async () => {
 })()));
 
 /* network first; fall back to the cache when offline or after 4s of nothing */
-async function page(req) {
+async function page(req, e) {
   const cache = await caches.open(SHELL);
   const key = req.url.replace(/[?#].*$/, ''); /* one entry per page, whatever its query */
   const cached = async () => (await cache.match(key)) || (await cache.match('index.html')) || Response.error();
+  const ctrl = new AbortController();
+  const tid = setTimeout(() => ctrl.abort(), 4000);
   try {
-    const res = await Promise.race([
-      fetch(req),
-      new Promise((_, no) => setTimeout(() => no(new Error('slow network')), 4000)),
-    ]);
-    if (res.ok && !res.redirected) cache.put(key, res.clone());
+    const res = await fetch(req, { cache: 'no-cache', signal: ctrl.signal });
+    clearTimeout(tid);
+    if (res.ok && res.status === 200 && !res.redirected) {
+      e.waitUntil(cache.put(key, res.clone()).catch(() => {}));
+    }
     return res;
-  } catch { return cached(); }
+  } catch {
+    clearTimeout(tid);
+    return cached();
+  }
 }
 
-async function asset(req) {
+/* network first for manifests like tools/texts.json so clip lists never pin stale */
+async function networkFirst(req, e) {
+  const cache = await caches.open(SHELL);
+  const ctrl = new AbortController();
+  const tid = setTimeout(() => ctrl.abort(), 4000);
+  try {
+    const res = await fetch(req, { cache: 'no-cache', signal: ctrl.signal });
+    clearTimeout(tid);
+    if (res.ok && res.status === 200) e.waitUntil(cache.put(req, res.clone()).catch(() => {}));
+    return res;
+  } catch {
+    clearTimeout(tid);
+    return (await cache.match(req)) || Response.error();
+  }
+}
+
+async function asset(req, e) {
   const cache = await caches.open(SHELL);
   const hit = await cache.match(req);
   if (hit) return hit;
   try {
     const res = await fetch(req);
-    if (res.ok) cache.put(req, res.clone());
+    if (res.ok && res.status === 200) e.waitUntil(cache.put(req, res.clone()).catch(() => {}));
     return res;
   } catch {
-    /* offline and this exact version isn't cached: an older copy beats nothing */
-    return (await cache.match(req, { ignoreSearch: true })) || Response.error();
+    /* Only fall back ignoring query string for unversioned assets, or when
+       requested ?v= matches this worker's VERSION (never skew versions).   */
+    const v = new URL(req.url).searchParams.get('v');
+    if (!v || v === String(VERSION)) {
+      return (await cache.match(req, { ignoreSearch: true })) || Response.error();
+    }
+    return Response.error();
   }
 }
 
@@ -105,13 +154,16 @@ async function audio(req) {
   });
 }
 
-async function font(req) {
+async function font(req, e) {
   const cache = await caches.open(FONTS);
   const hit = await cache.match(req);
   const fresh = fetch(req).then((res) => {
-    if (res.ok || res.type === 'opaque') cache.put(req, res.clone());
+    if (res.ok || res.type === 'opaque') {
+      return cache.put(req, res.clone()).catch(() => {}).then(() => res);
+    }
     return res;
   }).catch(() => null);
+  e.waitUntil(fresh);
   return hit || (await fresh) || Response.error();
 }
 
@@ -120,8 +172,9 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin === self.location.origin) {
-    if (req.mode === 'navigate') e.respondWith(page(req));
+    if (req.mode === 'navigate') e.respondWith(page(req, e));
     else if (url.pathname.includes('/audio/')) e.respondWith(audio(req));
-    else e.respondWith(asset(req));
-  } else if (/(^|\.)fonts\.(googleapis|gstatic)\.com$/.test(url.hostname)) e.respondWith(font(req));
+    else if (url.pathname.endsWith('/tools/texts.json')) e.respondWith(networkFirst(req, e));
+    else e.respondWith(asset(req, e));
+  } else if (/(^|\.)fonts\.(googleapis|gstatic)\.com$/.test(url.hostname)) e.respondWith(font(req, e));
 });

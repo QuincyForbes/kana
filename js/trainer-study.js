@@ -7,7 +7,13 @@ const StudyView = (() => {
   const modLabel = (k) => (k === "ー" ? "(long)" : "(stop)");
   const sections = []; /* {id, label, group} in reading order */
   let sec = "all";
-  const seenSec = store.get(KEYS.seenSec) || {};
+  const seenSec = store.getObj ? store.getObj(KEYS.seenSec) : (store.get(KEYS.seenSec) || {});
+
+  const foldMacrons = (s) => String(s).toLowerCase()
+    .replace(/[āâ]/g, "a").replace(/[īî]/g, "i").replace(/[ūû]/g, "u").replace(/[ēê]/g, "e").replace(/[ōô]/g, "o");
+  const normQuery = (s) => kataToHira(foldMacrons(s));
+  const flatRom = (s) => foldMacrons(s).replace(/ou/g, "o").replace(/([aeiou])\1+/g, "$1");
+  const moraeOf = (s) => (typeof splitMorae === "function" ? splitMorae(s) : [...String(s)]);
 
   const phraseRow = (c) => {
     const ids = c.kana.map((k) => CHAR_ID[k]).filter(Boolean);
@@ -23,29 +29,67 @@ const StudyView = (() => {
       const inner = `<div class="k" lang="ja">${esc(k)}</div><div class="r">${esc(r)}</div>`;
       /* base-46 boxes link to that character's guide entry */
       return BASE_LINK[k]
-        ? `<a class="c${cls}"${cid} href="guide.html#c=${BASE_LINK[k]}" title="${esc(k)} in the guide">${inner}</a>`
+        ? `<a class="c${cls}"${cid} href="guide.html#c=${esc(BASE_LINK[k])}" title="${esc(k)} in the guide">${inner}</a>`
         : `<div class="c${cls}"${cid}>${inner}</div>`;
     }).join("");
-    const key = `${c.kana.join("")} ${spokenRom(c)} ${c.mean} ${phraseKanjiText(c)}`.toLowerCase();
+    const rom = spokenRom(c);
+    const key = normQuery(`${c.kana.join("")} ${rom} ${flatRom(rom)} ${c.mean} ${phraseKanjiText(c)}`);
     const khtml = renderPhraseRuby(c.id);
     const kline = khtml ? `<div class="kline" lang="ja">${khtml}</div>` : "";
-    return `<div class="row" data-k="${esc(key)}" data-ids="${esc(ids.join(" "))}"${pat ? ` data-pitch="${acc[0]}" title="Pitch: ${pitchLabel(acc[0])}${acc.length > 1 ? ` (also ${acc.slice(1).join(", ")})` : ""}"` : ""}>
-      <div class="rmain"><div class="cells">${cells}</div>${kline}<p class="meaning"${ids.length ? ' title="Tap to peek at the reading"' : ""}>${esc(c.mean)}</p></div>
+    const meaning = ids.length
+      ? `<button type="button" class="meaning" aria-pressed="false" title="Tap to peek at the reading">${esc(c.mean)}</button>`
+      : `<p class="meaning">${esc(c.mean)}</p>`;
+    const pt = pat
+      ? `<span class="pt">pitch ${acc.join(" / ")} · ${esc(pitchLabel(acc[0], pat.length))}</span>`
+      : "";
+    return `<div class="row" data-k="${esc(key)}" data-ids="${esc(ids.join(" "))}"${pat ? ` data-pitch="${acc[0]}"` : ""}>
+      <div class="rmain"><div class="cells">${cells}</div>${kline}${meaning}${pt}</div>
       <div class="ract">
-        <button class="spk" data-say="${esc(c.kana.join(""))}"${hasClip(c) ? "" : " data-tts"} title="Listen" aria-label="Listen">🔊</button>
+        <button class="spk" type="button" data-say="${esc(c.kana.join(""))}"${hasClip(c) ? "" : " data-tts"} title="Listen" aria-label="Listen">🔊</button>
         <button class="addbtn" type="button" data-add="${esc(c.id)}" title="Add to a deck" aria-label="Add to a deck">＋</button>
       </div>
     </div>`;
   };
 
+  /* trim matching leading/trailing hiragana outside <ruby> (お湯 → お<ruby>湯<rt>ゆ</rt></ruby>) */
+  const kanjiRuby = (c, pat) => {
+    const kCh = [...c.kanji], fCh = [...c.furi];
+    const lead = [], trail = [];
+    const isHira = (ch) => /[\u3041-\u3096]/.test(ch);
+    while (kCh.length > 1 && fCh.length > 1 && kCh[0] === fCh[0] && isHira(kCh[0])) {
+      lead.push(kCh.shift());
+      fCh.shift();
+    }
+    while (kCh.length > 1 && fCh.length > 1 && kCh[kCh.length - 1] === fCh[fCh.length - 1] && isHira(kCh[kCh.length - 1])) {
+      trail.unshift(kCh.pop());
+      fCh.pop();
+    }
+    const leadM = moraeOf(lead.join(""));
+    const coreM = moraeOf(fCh.join(""));
+    const rtHtml = pat
+      ? coreM.map((m, i) => {
+          const p = pat[leadM.length + i];
+          return p ? `<span class="pk${p.hi ? " hi" : ""}${p.drop ? " drop" : ""}">${esc(m)}</span>` : esc(m);
+        }).join("")
+      : esc(fCh.join(""));
+    return `<span class="kjword" lang="ja">${esc(lead.join(""))}<ruby>${esc(kCh.join(""))}<rt>${rtHtml}</rt></ruby>${esc(trail.join(""))}</span>`;
+  };
+
   const kanjiCard = (c) => {
-    const key = `${c.kanji} ${c.furi} ${c.rom} ${c.mean}`.toLowerCase();
-    const ids = [...c.furi].map((k) => CHAR_ID[k]).filter(Boolean);
+    const kRom = typeof kanaToRomaji === "function" ? (kanaToRomaji(c.furi) || "") : "";
+    const key = normQuery(`${c.kanji} ${c.furi} ${c.rom} ${kRom} ${flatRom(c.rom)} ${c.mean}`);
+    const morae = moraeOf(c.furi);
+    const ids = morae.map((k) => CHAR_ID[k]).filter(Boolean);
+    const acc = PITCH[c.id];
+    const pat = acc && acc[0] <= morae.length ? pitchPattern(acc[0], morae.length) : null;
     return `<div class="row" data-k="${esc(key)}" data-ids="${esc(ids.join(" "))}" style="display:block"><div class="kjcard">
-      <button class="addbtn" type="button" data-add="${esc(c.id)}" title="Add to a deck" aria-label="Add to a deck">＋</button>
-      <ruby lang="ja">${esc(c.kanji)}<rt>${esc(c.furi)}</rt></ruby>
+      <div class="kjact">
+        <button class="spk" type="button" data-say="${esc(speechText(c))}"${hasClip(c) ? "" : " data-tts"} title="Listen" aria-label="Listen">🔊</button>
+        <button class="addbtn" type="button" data-add="${esc(c.id)}" title="Add to a deck" aria-label="Add to a deck">＋</button>
+      </div>
+      ${kanjiRuby(c, pat)}
       <span class="en">${esc(c.mean)}</span><span class="whr">${esc(c.where)}</span>
-      ${PITCH[c.id] ? `<span class="pt" title="Pitch: ${pitchLabel(PITCH[c.id][0])}">pitch ${PITCH[c.id].join(" / ")}</span>` : ""}
+      ${pat ? `<span class="pt" title="Pitch: ${esc(pitchLabel(acc[0], morae.length))}">pitch ${acc.join(" / ")} · ${esc(pitchLabel(acc[0], morae.length))}</span>` : ""}
     </div></div>`;
   };
 
@@ -81,25 +125,25 @@ const StudyView = (() => {
       sections.push({ id, label: title, group: "Phrases" });
       nav += `<a href="#${id}">${nn} ${esc(title)}</a>`;
       const youForm = title === "Introducing yourself" ? `
-        <div class="youform">
+        <form class="youform" id="you-form">
           <p>Make these phrases yours — the ○○ boxes fill in with your details:</p>
           <label>name (katakana) <input id="you-name" value="${esc(YOU.name || "")}" placeholder="サム"></label>
           <label>country <input id="you-country" value="${esc(YOU.country || "")}" placeholder="カナダ"></label>
           <label>occupation <input id="you-job" value="${esc(YOU.job || "")}" placeholder="エンジニア"></label>
-          <button id="you-save">Save</button>
-        </div>` : "";
+          <button type="submit" id="you-save">Save</button>
+        </form>` : "";
       const numDrill = title === "Numbers and time" ? `
         <div class="youform numdrill">
           <p>Random number practice — type the reading in romaji (use yon / nana / kyuu):</p>
           <span class="numq" id="num-q">247</span>
-          <label style="flex:1;min-width:150px"><input id="num-in" autocomplete="off" spellcheck="false" placeholder="nihyaku yonjuu nana"></label>
-          <button id="num-check">Check</button>
-          <span id="num-verdict"></span>
+          <label style="flex:1;min-width:150px"><input id="num-in" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Number reading in romaji" placeholder="nihyaku yonjuu nana"></label>
+          <button type="button" id="num-check">Check</button>
+          <span id="num-verdict" role="status" aria-live="polite"></span>
         </div>` : "";
       out += section(id, nn, jp, `${esc(title)} · ${rows.length}`, youForm + rows.map(phraseRow).join("") + numDrill, true);
     });
 
-    {
+    if (typeof Dialogues !== "undefined") {
       const nn = num();
       sections.push({ id: "dialogues", label: "Mini-dialogues", group: "Reading" });
       nav += `<a href="#dialogues">${nn} Mini-dialogues</a>`;
@@ -116,16 +160,16 @@ const StudyView = (() => {
       out += section("kanji", nn, "漢字",
         `Survival kanji — signs you'll actually meet · ${cards.length}`,
         `<div class="kj">${cards.map(kanjiCard).join("")}</div>
-         <p class="legend">The red furigana above each kanji is its reading — hide it with the <b>Romaji</b>
-         toggle. These thirty cover most doors, tills, platforms and warning signs; phrases stay kana-only
-         on purpose.</p>`, true);
+         <p class="legend">The red furigana above each kanji is its reading — hide it with the <b>Furigana</b>
+         toggle. These thirty cover most doors, tills, platforms and warning signs; turn on <b>Kanji</b> above
+         to see natural kanji on phrases too.</p>`, true);
     }
 
     const V = ["a", "i", "u", "e", "o"], Y = ["ya", "yu", "yo"];
     const sub = (t) => `<h3 class="subhead">${t}</h3>`;
     const extraTable =
       `<div class="chartwrap"><table class="chart solo"><tbody><tr>${EXTRA.map(([k, r], i) =>
-        `<td><div class="pair">${k}</div><div class="rom">${r}</div></td>` + ((i + 1) % 8 === 0 ? "</tr><tr>" : "")
+        `<td><div class="pair" lang="ja">${k}</div><div class="rom">${r}</div></td>` + ((i + 1) % 8 === 0 ? "</tr><tr>" : "")
       ).join("")}</tr></tbody></table></div>`;
     [
       ["hira", "Kana", "ひらがな", "Hiragana — the full syllabary",
@@ -170,27 +214,22 @@ const StudyView = (() => {
       if (b) { Player.stop(); if (typeof Dialogues !== "undefined") Dialogues.stop(); Speech.say(b.dataset.say, !("tts" in b.dataset)); } /* a tapped row takes over from play-all */
     });
 
-    const toggle = (id, cls) => on(id, "click", () => {
-      const btn = $(id), off = btn.getAttribute("aria-pressed") === "true";
-      btn.setAttribute("aria-pressed", String(!off));
-      document.body.classList.toggle(cls, off);
-    });
-    toggle("tR", "no-r");
-    toggle("tM", "no-m");
-
     /* ---- section picker ----
        One section at a time with prev/next, "all" restores the full scroll.
        A non-empty search always searches everything — a filter that silently
        ignored other sections would read as "no results". */
     /* fade: hide the romaji under characters you have learned. readable:
        only phrases made entirely of characters you have learned.            */
-    const sp = Object.assign({ fade: true, readable: false, pitch: false, kanji: false }, store.get(KEYS.study) || {});
+    const sp = Object.assign(
+      { fade: true, readable: false, pitch: false, kanji: false, romaji: true, meaning: true, furi: true },
+      store.getObj ? store.getObj(KEYS.study) : (store.get(KEYS.study) || {})
+    );
     const rowReadable = (r) => (r.dataset.ids || "").split(" ").filter(Boolean).every((id) => {
       const p = Srs.record(id);
       return !!p && p.b >= 1;
     });
     function apply() {
-      const t = $("q").value.trim().toLowerCase();
+      const t = normQuery($("q").value.trim());
       const filtering = !!t || sp.readable;
       const focus = !filtering && sec !== "all";
       document.querySelectorAll(".mast, .rules, .howto").forEach((el) => (el.hidden = focus));
@@ -205,6 +244,7 @@ const StudyView = (() => {
         s.hidden = filtering ? !any : (focus && s.id !== sec);
         if (!s.hidden) shown += any;
       });
+      if (Player.btn && Player.btn.closest("section")?.hidden) Player.stop();
       const dlgSec = $("dialogues");
       if (dlgSec) {
         dlgSec.hidden = filtering || (focus && sec !== "dialogues");
@@ -212,7 +252,7 @@ const StudyView = (() => {
       }
       document.querySelectorAll("#charts section").forEach((s) => {
         s.classList.toggle("dim", !!t);
-        s.hidden = sp.readable || (focus && s.id !== sec);
+        s.hidden = (sp.readable && !t) || (focus && s.id !== sec);
       });
       const cur = sections.find((x) => x.id === sec);
       $("count").textContent = t ? `${shown} of ${total}` : sp.readable ? `${shown} readable of ${total}` : focus ? cur.label : `${total} items`;
@@ -247,22 +287,36 @@ const StudyView = (() => {
       if (sp.readable) apply();
     }
     const syncToggles = () => {
+      $("tR").setAttribute("aria-pressed", String(sp.romaji));
+      $("tM").setAttribute("aria-pressed", String(sp.meaning));
+      if ($("tFuri")) $("tFuri").setAttribute("aria-pressed", String(sp.furi));
       $("tF").setAttribute("aria-pressed", String(sp.fade));
       $("tD").setAttribute("aria-pressed", String(sp.readable));
       $("tP").setAttribute("aria-pressed", String(sp.pitch));
       $("tK").setAttribute("aria-pressed", String(sp.kanji));
+      document.body.classList.toggle("no-r", !sp.romaji);
+      document.body.classList.toggle("no-m", !sp.meaning);
+      document.body.classList.toggle("no-furi", !sp.furi);
       document.body.classList.toggle("pitch", sp.pitch);
       document.body.classList.toggle("fade-r", sp.fade);
       document.body.classList.toggle("kanji-on", sp.kanji);
     };
-    ["tF:fade", "tD:readable", "tP:pitch", "tK:kanji"].forEach((pair) => {
+    ["tR:romaji", "tM:meaning", "tFuri:furi", "tF:fade", "tD:readable", "tP:pitch", "tK:kanji"].forEach((pair) => {
       const [id, key] = pair.split(":");
-      on(id, "click", () => { sp[key] = !sp[key]; store.set(KEYS.study, sp); syncToggles(); apply(); });
+      if (!$(id)) return;
+      on(id, "click", () => {
+        sp[key] = !sp[key];
+        store.set(KEYS.study, sp);
+        syncToggles();
+        if (key === "readable") apply();
+      });
     });
     api.refresh = refresh;
     on("out", "click", (e) => {
-      const m = e.target.closest(".meaning");
-      if (m) m.closest(".row").classList.toggle("peek");
+      const m = e.target.closest("button.meaning");
+      if (!m) return;
+      const peeking = m.closest(".row").classList.toggle("peek");
+      m.setAttribute("aria-pressed", String(peeking));
     });
 
     function tickLabels() {
@@ -321,8 +375,10 @@ const StudyView = (() => {
     });
     /* press / anywhere in Study to jump into search */
     document.addEventListener("keydown", (e) => {
-      if (e.key === "/" && document.body.classList.contains("mode-study")
-          && !/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) {
+      if (e.key === "/" && !e.ctrlKey && !e.metaKey && !e.altKey
+          && document.body.classList.contains("mode-study")
+          && !document.querySelector(".deckmenu")
+          && !e.target.isContentEditable && !/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) {
         e.preventDefault();
         $("q").focus();
       }
@@ -339,26 +395,34 @@ const StudyView = (() => {
         : 10000 + Math.floor(Math.random() * 89999);
       $("num-q").textContent = numCur.toLocaleString();
       $("num-in").value = "";
+      $("num-verdict").textContent = "";
     }
     if ($("num-check")) {
-      let pending = 0; /* a second Enter while the verdict shows must not skip a number */
+      let pending = 0, numCompEnd = 0; /* a second Enter while the verdict shows must not skip a number */
       const check = () => {
         if (pending) return;
         const want = numToRomaji(numCur);
         const ok = numNorm($("num-in").value) === numNorm(want);
         $("num-verdict").innerHTML = ok
-          ? `<b style="color:var(--rule)">正解</b>`
-          : `<b style="color:var(--shu)">${esc(want)}</b>`;
+          ? `<b style="color:var(--rule)"><span lang="ja">正解</span></b>`
+          : `<b style="color:var(--shu)">Incorrect — ${esc(want)}</b>`;
         pending = setTimeout(() => { pending = 0; numNext(); }, ok ? 600 : 2400);
       };
       on("num-check", "click", check);
-      on("num-in", "keydown", (e) => { if (e.key === "Enter") check(); });
+      on("num-in", "compositionend", () => { numCompEnd = performance.now(); });
+      on("num-in", "keydown", (e) => {
+        if (e.key === "Enter" && !e.isComposing && e.keyCode !== 229 && performance.now() - numCompEnd >= 100) {
+          e.preventDefault();
+          check();
+        }
+      });
       numNext();
     }
 
     /* personalization form */
-    const save = $("you-save");
-    if (save) save.onclick = () => {
+    const youFormEl = $("you-form");
+    if (youFormEl) youFormEl.addEventListener("submit", (e) => {
+      e.preventDefault();
       store.set(KEYS.you, {
         name: $("you-name").value.trim(),
         country: $("you-country").value.trim(),
@@ -366,7 +430,7 @@ const StudyView = (() => {
       });
       toast.afterReload("Saved — your phrases are updated");
       location.reload(); /* cards and rows rebuild from the new values */
-    };
+    });
 
     /* play a whole section in sequence */
     document.addEventListener("click", (e) => {

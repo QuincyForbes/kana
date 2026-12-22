@@ -17,6 +17,7 @@ const FILL = 0.56, WEIGHT = 8.5; /* stroke width in KanjiVG units (109 box) */
 
 /* "M x,y c dx1,dy1,dx2,dy2,dx,dy …" → a polyline (the set only uses M and c) */
 function flatten(d) {
+  if (/[^Mc\d.,\s-]/.test(d)) throw new Error(`unsupported SVG path command in: ${d}`);
   const n = d.match(/-?\d*\.?\d+/g).map(Number);
   let x = n[0], y = n[1];
   const pts = [[x, y]];

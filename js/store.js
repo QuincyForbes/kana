@@ -21,32 +21,51 @@ const KEYS = {
   offline: "kanaOfflineAudio.v1",       /* voices whose clips were saved for offline */
   notes: "kanaTrainerNotes.v1",         /* user memory notes per card id {id: text}  */
   guidePanel: "kanaGuidePanel.v1",      /* last guide panel (plain string)           */
+  guideMode: "kanaGuideMode.v1",        /* guide display mode                        */
+  backup: "kanaTrainerBackup.v1",       /* last backup export timestamp              */
   voice: "kanaVoice.v1",                /* "f" | "m" (plain string)                  */
   audio: "kanaGuideAudio.v1",           /* {slow, rand}                              */
   theme: "kanaTheme.v1",                /* "light" | "dark" — owned by js/theme.js   */
 };
 
 const store = (() => {
-  const mem = {};
+  const mem = Object.create(null);
+  const writeFailed = Object.create(null);
+  const errorListeners = [];
   let ok = false;
   try { localStorage.setItem("__t", "1"); localStorage.removeItem("__t"); ok = true; } catch {}
   const getRaw = (k) => {
-    try { if (ok) return localStorage.getItem(k); } catch {}
+    if (ok && !writeFailed[k]) {
+      try { return localStorage.getItem(k); } catch {}
+    }
     return k in mem ? mem[k] : null;
   };
   const setRaw = (k, v) => {
     mem[k] = v;
-    try { if (ok) localStorage.setItem(k, v); } catch {}
+    if (!ok) return;
+    try {
+      localStorage.setItem(k, v);
+      delete writeFailed[k];
+    } catch (err) {
+      writeFailed[k] = true;
+      errorListeners.forEach((fn) => { try { fn(err, k); } catch {} });
+    }
+  };
+  const get = (k) => {
+    const v = getRaw(k);
+    if (v == null || v === "") return null;
+    try { return JSON.parse(v); } catch { return null; }
+  };
+  const getObj = (k) => {
+    const v = get(k);
+    return v && typeof v === "object" && !Array.isArray(v) ? v : {};
   };
   return {
-    ok,                       /* false: nothing survives the tab */
+    get ok() { return ok; },  /* false: nothing survives the tab */
+    onWriteError(fn) { if (typeof fn === "function") errorListeners.push(fn); },
     getRaw, setRaw,           /* plain strings */
     /* JSON values; anything unreadable comes back as null */
-    get(k) {
-      const v = getRaw(k);
-      if (v == null || v === "") return null;
-      try { return JSON.parse(v); } catch { return null; }
-    },
+    get, getObj,
     set(k, v) { setRaw(k, JSON.stringify(v)); },
   };
 })();
@@ -55,10 +74,10 @@ const store = (() => {
 const Prefs = {
   voice: () => (store.getRaw(KEYS.voice) === "m" ? "m" : "f"),
   setVoice(v) { store.setRaw(KEYS.voice, v === "m" ? "m" : "f"); },
-  slow: () => !!(store.get(KEYS.audio) || {}).slow,
-  setSlow(on) { store.set(KEYS.audio, { ...(store.get(KEYS.audio) || {}), slow: !!on }); },
-  randVoice: () => !!(store.get(KEYS.audio) || {}).rand,
-  setRandVoice(on) { store.set(KEYS.audio, { ...(store.get(KEYS.audio) || {}), rand: !!on }); },
+  slow: () => !!store.getObj(KEYS.audio).slow,
+  setSlow(on) { store.set(KEYS.audio, { ...store.getObj(KEYS.audio), slow: !!on }); },
+  randVoice: () => !!store.getObj(KEYS.audio).rand,
+  setRandVoice(on) { store.set(KEYS.audio, { ...store.getObj(KEYS.audio), rand: !!on }); },
   /* clip folders, the preferred voice first; allowRand: true picks 50/50 when randVoice is on */
   voiceDirs: (allowRand = false) => {
     const male = allowRand && Prefs.randVoice() ? Math.random() < 0.5 : Prefs.voice() === "m";

@@ -2,18 +2,19 @@
 // sharing one scope — and hands back their globals, so tests exercise the
 // real files rather than slices of them. Each call is a fresh, isolated app
 // with its own storage.
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 const FILES = ['store.js', 'srs.js', 'kana-data.js', 'pitch-data.js', 'phrase-kanji.js', 'trainer-data.js', 'legacy-ids.js', 'decks.js',
-  'trainer-romaji.js', 'trainer-cards.js', 'trainer-session.js'];
+  'trainer-romaji.js', 'trainer-cards.js', 'trainer-session.js', 'dialogues.js'];
 const EXPORTS = ['KEYS', 'store', 'Prefs', 'CONFIG', 'ymd', 'streakOf', 'nextRecord', 'practiceRecord',
   'FSRS', 'levelOf', 'cleanProg', 'cleanDays', 'cleanNotes', 'migrateIds', 'LEGACY_IDS', 'kanaToRomaji', 'DATA', 'KANJI', 'CARDS', 'DECK_ORDER', 'Custom',
+  'TRICKY', 'EXTRA', 'DIALOGUES',
   'cleanConfuse', 'CHAR_ID', 'customIds', 'cleanDecks', 'Decks', 'deckMembers', 'checkTyped', 'spokenRom', 'answerRom', 'cardJp', 'cardGloss',
-  'phraseKanjiText', 'PHRASE_KANJI', 'PHRASE_CLOZE',
+  'splitMorae', 'phraseKanjiText', 'PHRASE_KANJI', 'PHRASE_CLOZE',
   'numToRomaji', 'numNorm', 'PITCH', 'pitchPattern', 'pitchLabel', 'Srs', 'Confuse', 'learnedChar', 'readableCard', 'QuizSession'];
 
 /* a Map-backed stand-in for localStorage; seed it to start from stored state */
@@ -28,8 +29,12 @@ export function fakeStorage(seed = {}) {
 }
 
 export function loadApp({ storage = fakeStorage() } = {}) {
-  const src = FILES.map((f) => readFileSync(join(root, 'js', f), 'utf8')).join('\n;\n');
-  return new Function('localStorage', 'location', `${src}\n;return { ${EXPORTS.join(', ')} };`)(
+  const src = FILES.map((f) => {
+    const p = join(root, 'js', f);
+    if (f === 'pitch-data.js' && !existsSync(p)) return 'const PITCH = {};';
+    return readFileSync(p, 'utf8');
+  }).join('\n;\n');
+  return new Function('localStorage', 'location', `"use strict";\n${src}\n;return { ${EXPORTS.join(', ')} };`)(
     storage, { reload() {} });
 }
 

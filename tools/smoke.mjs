@@ -38,28 +38,30 @@ await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const base = `http://127.0.0.1:${server.address().port}/`;
 
 /* ---- browser + bookkeeping ---- */
-/* a fake microphone, already allowed, so the Speak view can record */
-const browser = await chromium.launch({ channel: process.env.SMOKE_CHANNEL || undefined,
-  args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
-const context = await browser.newContext({ acceptDownloads: true, permissions: ['microphone'] });
-const page = await context.newPage();
 const problems = [], dialogs = [];
 let failed = 0;
 const check = (ok, label) => { if (ok) console.log(`✓ ${label}`); else { failed++; console.error(`✗ ${label}`); } };
-page.on('pageerror', (e) => problems.push(`exception on ${page.url()}: ${e.message}`));
-page.on('console', (m) => {
-  if (m.type() === 'error' && (m.location().url || base).startsWith(base)) problems.push(`console error on ${page.url()}: ${m.text()}`);
-});
-page.on('response', (r) => { if (r.status() >= 400 && r.url().startsWith(base)) problems.push(`${r.status()} ${r.url()}`); });
-page.on('dialog', (d) => { dialogs.push(d.message()); d.accept(); });
-const open = async (path) => { await page.goto(base + path); await page.waitForLoadState('load'); };
-const card = () => page.evaluate(() => QuizSession.state.current && QuizSession.state.current.id);
-/* the stored record as a string that doesn't depend on key order */
-const records = () => page.evaluate(() => JSON.stringify(
-  Object.entries(Srs.all()).sort().map(([id, r]) => [id, Object.entries(r).sort()])));
-const tmp = await mkdtemp(join(tmpdir(), 'kana-smoke-'));
+let browser, tmp;
 
 try {
+  tmp = await mkdtemp(join(tmpdir(), 'kana-smoke-'));
+  /* a fake microphone, already allowed, so the Speak view can record */
+  browser = await chromium.launch({ channel: process.env.SMOKE_CHANNEL || undefined,
+    args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
+  const context = await browser.newContext({ acceptDownloads: true, permissions: ['microphone'] });
+  const page = await context.newPage();
+  page.on('pageerror', (e) => problems.push(`exception on ${page.url()}: ${e.message}`));
+  page.on('console', (m) => {
+    if (m.type() === 'error' && (m.location().url || base).startsWith(base)) problems.push(`console error on ${page.url()}: ${m.text()}`);
+  });
+  page.on('response', (r) => { if (r.status() >= 400 && r.url().startsWith(base)) problems.push(`${r.status()} ${r.url()}`); });
+  page.on('dialog', (d) => { dialogs.push(d.message()); d.accept(); });
+  const open = async (path) => { await page.goto(base + path); await page.waitForLoadState('load'); };
+  const card = () => page.evaluate(() => QuizSession.state.current && QuizSession.state.current.id);
+  /* the stored record as a string that doesn't depend on key order */
+  const records = () => page.evaluate(() => JSON.stringify(
+    Object.entries(Srs.all()).sort().map(([id, r]) => [id, Object.entries(r).sort()])));
+
   /* ---- every page loads, with the shared header ---- */
   for (const p of ['index.html', 'guide.html', 'trainer.html', 'mnemonics.html']) {
     await open(p);
@@ -149,7 +151,7 @@ try {
   await page.keyboard.press('1');
   await page.selectOption('#qmode', 'mixed');
   await page.keyboard.press('1');
-  check(await page.evaluate(() => !QuizSession.state.current || ['flip', 'type', 'listen', 'match', 'hear'].includes(QuizSession.state.mode)), 'mixed mode settles on a concrete format for each card');
+  check(await page.evaluate(() => !QuizSession.state.current || ['flip', 'type', 'listen', 'match', 'hear', 'cloze'].includes(QuizSession.state.mode)), 'mixed mode settles on a concrete format for each card');
   await page.selectOption('#qmode', 'flip');
 
   /* Study: romaji fades under characters you have learned; Readable now filters */
@@ -249,9 +251,9 @@ try {
   console.error(`✗ smoke test aborted: ${e.message}`);
   problems.forEach((p) => console.error('   ' + p));
 } finally {
-  await browser.close();
+  if (browser) await browser.close();
   server.close();
-  await rm(tmp, { recursive: true, force: true });
+  if (tmp) await rm(tmp, { recursive: true, force: true });
 }
 if (failed) { console.error(`\n${failed} check(s) failed`); process.exit(1); }
 console.log('\nsmoke test passed');

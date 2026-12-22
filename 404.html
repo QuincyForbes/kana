@@ -2,26 +2,78 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#F2F3EE" data-light="#F2F3EE" data-dark="#141814">
 <title>404 — かな</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='85'%3Eか%3C/text%3E%3C/svg%3E">
-<script src="js/theme.js?v=30"></script>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cstyle%3Etext%7Bfill:%231B221E%7D@media(prefers-color-scheme:dark)%7Btext%7Bfill:%23E7ECE7%7D%7D%3C/style%3E%3Ctext y='.9em' font-size='85'%3Eか%3C/text%3E%3C/svg%3E">
+<script src="js/theme.js?v=31"></script>
+<script>
+/* Self-contained fallback when 404 is served at a nested URL depth where
+   relative js/theme.js and css/site.css cannot resolve.                    */
+if (!window.KanaTheme) {
+  (function () {
+    var t = null;
+    try {
+      var s = localStorage.getItem('kanaTheme.v1');
+      if (s === 'light' || s === 'dark') t = s;
+    } catch (e) {}
+    if (!t) t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    document.documentElement.setAttribute('data-theme', t);
+    var m = document.querySelector('meta[name="theme-color"]');
+    if (m) m.setAttribute('content', m.getAttribute(t === 'dark' ? 'data-dark' : 'data-light') || m.getAttribute('content'));
+  })();
+}
+</script>
 <style>
-:root{--ink:var(--c-ink);--soft:var(--c-soft);--accent:var(--c-green)} /* colours: css/site.css */
-body{margin:0;color:var(--ink);font-family:'Hiragino Sans','Yu Gothic',system-ui,sans-serif;
-  min-height:100vh;display:grid;place-items:center;text-align:center;padding:24px}
-h1{font-family:'Hiragino Mincho ProN','Yu Mincho',Georgia,serif;font-size:64px;margin:0}
-h1 span{display:block;font-size:22px;color:var(--accent);letter-spacing:.3em;margin-top:6px}
-p{color:var(--soft);font-size:15px}
-a{color:var(--accent)}
+/* Inline fallback tokens matching css/site.css for nested 404 URLs */
+:root{
+  color-scheme:light;
+  --c-paper:#F2F3EE; --c-surface:#FCFCF9; --c-line:#AFC0B2; --c-faint:#D6DFD7;
+  --c-ink:#1B221E; --c-soft:#5D675F; --c-green:#2E7D4F; --c-red:#BE3A22;
+  --ink:var(--c-ink); --soft:var(--c-soft); --accent:var(--c-green);
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --c-paper:#141814; --c-surface:#1C221D; --c-line:#3C4A40; --c-faint:#222922;
+  --c-ink:#E7ECE7; --c-soft:#A4B1A6; --c-green:#7FD3A0; --c-red:#E37A62;
+}
+*{box-sizing:border-box}
+body{
+  margin:0;color:var(--ink);
+  background-color:var(--c-paper);
+  background-image:linear-gradient(var(--c-faint) 1px,transparent 1px),linear-gradient(90deg,var(--c-faint) 1px,transparent 1px);
+  background-size:28px 28px;background-position:-1px -1px;
+  font-family:'Zen Kaku Gothic New','Noto Sans JP','Hiragino Sans','BIZ UDPGothic','Yu Gothic','Meiryo',system-ui,sans-serif;
+  min-height:100vh;min-height:100dvh;display:grid;place-items:center;text-align:center;padding:24px;
+}
+main{max-width:460px}
+h1{font-family:'Zen Old Mincho','Noto Serif JP','Hiragino Mincho ProN','Yu Mincho',Georgia,serif;font-size:64px;line-height:1;margin:0}
+h1 span{display:block;font-size:22px;color:var(--accent);letter-spacing:.3em;margin-top:10px}
+p{color:var(--soft);font-size:15px;line-height:1.55}
+.links{display:flex;justify-content:center;gap:16px;flex-wrap:wrap;margin-top:18px}
+a{color:var(--accent);text-underline-offset:3px}
+a:focus-visible{outline:2px solid var(--c-red);outline-offset:3px}
 </style>
-<link rel="stylesheet" href="css/site.css?v=30">
+<link rel="stylesheet" href="css/site.css?v=31">
 </head>
 <body>
-<div>
-  <h1>404<span>みちにまよいました</span></h1>
+<main>
+  <h1>404<span lang="ja">みちにまよいました</span></h1>
   <p>"I'm lost" — a phrase you'd learn in the trainer, fittingly.</p>
-  <p><a href="/kana/">← back to the start</a></p>
-</div>
+  <p class="links">
+    <a id="l-home" href="/kana/">← Home</a>
+    <a id="l-guide" href="/kana/guide.html">Guide</a>
+    <a id="l-trainer" href="/kana/trainer.html">Trainer</a>
+  </p>
+</main>
+<script>
+(function () {
+  var base = location.pathname.indexOf('/kana/') === 0 ? '/kana/' : '/';
+  document.getElementById('l-home').href = base;
+  document.getElementById('l-guide').href = base + 'guide.html';
+  document.getElementById('l-trainer').href = base + 'trainer.html';
+})();
+</script>
 </body>
 </html>

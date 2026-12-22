@@ -1,10 +1,10 @@
 // Tests for the trainer's number converter, the FSRS scheduling step, and the
 // storage helpers (record validation, id migration, custom-deck ids).
 //   node tools/test-trainer.mjs
-import { loadApp, checker } from './load-app.mjs';
+import { loadApp, fakeStorage, checker } from './load-app.mjs';
 
 const { CONFIG, FSRS, levelOf, numToRomaji, numNorm, nextRecord, practiceRecord, cleanProg, cleanDays, cleanNotes, migrateIds, streakOf, ymd,
-        customIds, cleanDecks, kanaToRomaji, LEGACY_IDS, pitchPattern, pitchLabel } = loadApp();
+        customIds, cleanDecks, kanaToRomaji, LEGACY_IDS, pitchPattern, pitchLabel, Decks, Custom } = loadApp();
 const { is, done } = checker();
 
 /* number readings, including the irregulars */
@@ -149,7 +149,8 @@ is(kanaToRomaji('走る'), null, 'kanji returns null (flip-grade fallback)');
 const shape = (a, n) => pitchPattern(a, n).map((m) => (m.hi ? 'H' : 'L') + (m.drop ? '↓' : '')).join('');
 is([shape(0, 4), shape(1, 4), shape(2, 4), shape(3, 4), shape(4, 4)], ['LHHH', 'H↓LLL', 'LH↓LL', 'LHH↓L', 'LHHH↓'], 'accent number to high/low pattern');
 is([shape(0, 1), shape(1, 1), shape(1, 2)], ['L', 'H↓', 'H↓L'], 'one- and two-mora words');
-is([pitchLabel(0), pitchLabel(1), pitchLabel(3)], ['flat — no fall', 'falls after the first mora', 'falls after mora 3'], 'labels');
+is([pitchLabel(0), pitchLabel(1), pitchLabel(3), pitchLabel(3, 3)],
+   ['heiban — rises then stays high (no drop)', 'falls after the first mora', 'falls after mora 3', 'tail-high (odaka) — drops on a following particle'], 'labels');
 
 /* cleanProg & cleanDays ignore prototype-polluting or malformed keys */
 {
@@ -157,10 +158,13 @@ is([pitchLabel(0), pitchLabel(1), pitchLabel(3)], ['flat — no fall', 'falls af
   const cleaned = cleanProg(parsed);
   is(Object.keys(cleaned), ['hg-あ'], 'cleanProg drops __proto__ and constructor keys');
   is(Object.getPrototypeOf(cleaned), null, 'cleanProg returns a null-prototype map');
+  const clamped = cleanProg({ a: { b: 2, d: 5, s: -3, l: -7, iv: -2, st: 999999, df: 5, lr: 1 } }).a;
+  is([clamped.s, clamped.l, clamped.iv, clamped.st], [0, 0, 0, 36500], 'cleanProg clamps negative s/l/iv and huge stability');
   is(cleanDays({ '2026-08-15': 12, 'bad': 5, '2026-08-16': 0, '2026-08-17': 'x' }), { '2026-08-15': 12 }, 'cleanDays keeps valid dates with positive counts');
   const notes = cleanNotes(JSON.parse('{"__proto__":"x","hg-あ":"  looks like an apple  ","empty":"   ","num":5}'));
   is(Object.keys(notes), ['hg-あ'], 'cleanNotes keeps trimmed strings and drops __proto__/empty');
   is(notes['hg-あ'], 'looks like an apple', 'cleanNotes trims note text');
+  is(Object.getPrototypeOf(migrateIds({ 'hg-あ': { b: 1 } }, LEGACY_IDS)[0]), null, 'migrateIds returns a null-prototype map');
 }
 
 /* 4-grade FSRS: Hard < Good < Easy stability and intervals */
@@ -176,6 +180,62 @@ is([pitchLabel(0), pitchLabel(1), pitchLabel(3)], ['flat — no fall', 'falls af
   const rGood = nextRecord(good, 3, due);
   const rEasy = nextRecord(good, 4, due);
   is(rHard.st < rGood.st && rGood.st < rEasy.st, true, '4-grade review stability orders Hard < Good < Easy');
+
+  /* intra-session relearning: repeat misses do not compound lapses; graduation distinguishes Hard < Good < Easy */
+  const lapsed = nextRecord(rGood, 1, rGood.d);
+  const repeatMiss = nextRecord(lapsed, 1, lapsed.d + 30e3);
+  is([repeatMiss.l, repeatMiss.st, repeatMiss.df > lapsed.df], [lapsed.l, lapsed.st, true],
+     'intra-session repeat miss does not compound lapses or crush stability');
+  const gHard = nextRecord(lapsed, 2, lapsed.d + 30e3);
+  const gGood = nextRecord(lapsed, 3, lapsed.d + 30e3);
+  const gEasy = nextRecord(lapsed, 4, lapsed.d + 30e3);
+  is(gHard.st < gGood.st && gGood.st < gEasy.st && gHard.iv >= 1, true,
+     'intra-session graduation orders Hard < Good < Easy stability');
+
+  /* practiceRecord graduates a lapsed/relearning card even when its 2-min delay hasn't elapsed */
+  const relearnFuture = { ...lapsed, d: now + 60e3 };
+  const practiced = practiceRecord(relearnFuture, true, now);
+  is(practiced !== relearnFuture && practiced.iv >= 1 && practiced.b >= 1, true,
+     'practiceRecord graduates a relearning card (iv === 0, d > now)');
+}
+
+/* store.getObj() safely rejects arrays, primitives, and malformed JSON */
+{
+  const { store } = loadApp({ storage: fakeStorage({
+    arr: '[1,2]', num: '42', str: '"hi"', nil: 'null', bad: '{oops', ok: '{"a":1}',
+  }) });
+  is([store.getObj('missing'), store.getObj('arr'), store.getObj('num'), store.getObj('str'), store.getObj('nil'), store.getObj('bad'), store.getObj('ok')],
+     [{}, {}, {}, {}, {}, {}, { a: 1 }], 'store.getObj returns {} for non-objects and parses plain objects');
+}
+
+/* Decks: blocks prototype names, distinguishes homographs by meaning */
+{
+  is(cleanDecks([{ name: '__proto__', cards: [{ f: 'a' }] }, { name: 'constructor', cards: [{ f: 'b' }] }, { name: 'prototype', cards: [{ f: 'c' }] }]),
+     [], 'cleanDecks rejects prototype-polluting deck names');
+  is([Decks.create('__proto__'), Decks.create('constructor'), Decks.create('prototype')], [null, null, null],
+     'Decks.create blocks prototype-polluting names');
+  Decks.create('Homographs');
+  Decks.toggleCard('Homographs', { f: 'はし', r: 'はし', m: 'bridge' });
+  Decks.toggleCard('Homographs', { f: 'はし', r: 'はし', m: 'chopsticks' });
+  is([Decks.get('Homographs').cards.length,
+      Decks.hasCard('Homographs', { f: 'はし', m: 'bridge' }),
+      Decks.hasCard('Homographs', { f: 'はし', m: 'chopsticks' }),
+      Decks.hasCard('Homographs', { f: 'はし', m: 'edge' })],
+     [2, true, true, false], 'Decks keeps homographs with distinct meanings separate');
+  Decks.toggleCard('Homographs', { f: 'はし', r: 'はし', m: 'bridge' });
+  is(Decks.get('Homographs').cards.map((c) => c.m), ['chopsticks'], 'Decks.toggleCard removes only the matching homograph');
+}
+
+/* Custom.parse / Custom.toCSV comma and quote round-trip */
+{
+  const orig = {
+    name: 'CSVTest',
+    cards: [
+      { f: 'こんにちは', r: 'こんにちは', m: 'hello, good afternoon' },
+      { f: '「はい」', r: 'はい', m: '"yes", indeed' },
+    ],
+  };
+  is(Custom.parse(Custom.toCSV(orig)), orig.cards, 'Custom.toCSV -> Custom.parse round-trips commas and quotes');
 }
 
 done();

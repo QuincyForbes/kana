@@ -3,9 +3,20 @@
    Backup & reset (export/import/wipe), My decks (CSV editor + list), and
    Offline audio (pre-fetching voice clips through sw.js).                  */
 const QuizPanels = (() => {
-  const savedVoices = () => store.get(KEYS.offline) || {};
+  const savedVoices = () => (store.getObj ? store.getObj(KEYS.offline) : (store.get(KEYS.offline) || {}));
+
+  function showBackupDate() {
+    const el = $("qbackup-status");
+    if (!el) return;
+    const ts = store.get(KEYS.backup);
+    el.textContent = Number.isFinite(ts) && ts > 0
+      ? `Last backup: ${new Date(ts).toLocaleDateString()}`
+      : "";
+  }
 
   function showSaved() {
+    const size = $("off-size");
+    if (size) size.textContent = Prefs.randVoice() ? "about 12 MB for both voices" : "about 6 MB";
     const el = $("off-status");
     if (!el) return;
     const sv = savedVoices();
@@ -18,13 +29,44 @@ const QuizPanels = (() => {
     }
   }
 
+  const cleanSprint = (raw) => {
+    const out = {};
+    if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+      for (const [k, v] of Object.entries(raw)) {
+        if (k === "__proto__" || k === "constructor" || k === "prototype") continue;
+        if (Number.isFinite(v) && v >= 0) out[k] = Math.round(v);
+      }
+    }
+    return out;
+  };
+
   function wire({ onReset, onImport, onDecksChange }) {
     /* ---- Backup & reset ---- */
+    showBackupDate();
     on("qexport", "click", () => {
-      const payload = { v: 5, when: new Date().toISOString(), prog: Srs.all(), custom: Custom.decks,
-        confuse: Confuse.all(), days: Srs.days(), you: store.get(KEYS.you) || {},
-        notes: cleanNotes(store.get(KEYS.notes)) };
-      download("kana-trainer-progress.json", JSON.stringify(payload, null, 1), "application/json");
+      const payload = {
+        v: 6,
+        when: new Date().toISOString(),
+        prog: Srs.all(),
+        custom: Custom.decks,
+        confuse: Confuse.all(),
+        days: Srs.days(),
+        you: store.getObj(KEYS.you),
+        notes: cleanNotes(store.get(KEYS.notes)),
+        sprint: store.getObj(KEYS.sprint),
+        settings: store.getObj(KEYS.settings),
+        study: store.getObj(KEYS.study),
+        seenSec: store.getObj(KEYS.seenSec),
+        prefs: {
+          voice: Prefs.voice(),
+          slow: Prefs.slow(),
+          rand: Prefs.randVoice(),
+          theme: window.KanaTheme ? window.KanaTheme.get() : (store.getRaw(KEYS.theme) || null),
+        },
+      };
+      download(`kana-trainer-backup-${ymd()}.json`, JSON.stringify(payload, null, 1), "application/json");
+      store.set(KEYS.backup, Date.now());
+      showBackupDate();
       toast("Backup saved to your downloads");
     });
     on("qimport", "click", () => $("qfile").click());
@@ -37,36 +79,91 @@ const QuizPanels = (() => {
            has parsed, checked out, and the learner has agreed to replace   */
         let j = null;
         try { j = JSON.parse(t); } catch {}
-        const prog = j && cleanProg(j.prog);
-        if (!prog) { alert("That file isn't a Kana Trainer export — nothing was changed."); return; }
+        const validVersion = j && typeof j === "object" && !Array.isArray(j)
+          && Number.isInteger(j.v) && j.v >= 1 && j.v <= 6;
+        const rawProgKeys = validVersion && j.prog && typeof j.prog === "object" && !Array.isArray(j.prog)
+          ? Object.keys(j.prog).length : 0;
+        const prog = validVersion ? cleanProg(j.prog) : null;
+        if (!prog || (rawProgKeys > 0 && Object.keys(prog).length === 0)) {
+          alert("That file isn't a Kana Trainer export — nothing was changed.");
+          return;
+        }
         const decks = Array.isArray(j.custom) ? cleanDecks(j.custom, RESERVED_DECKS) : null;
         const n = Object.keys(prog).length;
         const what = `${n} card record${n === 1 ? "" : "s"}`
           + (decks ? ` and ${decks.length} custom deck${decks.length === 1 ? "" : "s"}` : "");
-        if ((Object.keys(Srs.all()).length || Custom.decks.length)
+        const hasExisting = Object.keys(Srs.all()).length
+          || Custom.decks.length
+          || Object.keys(cleanNotes(store.get(KEYS.notes))).length
+          || Object.keys(store.getObj(KEYS.you)).length
+          || Object.keys(Srs.days()).length;
+        if (hasExisting
             && !confirm(`Replace what's saved in this browser with the file's ${what}?\n\nExport first if you want a backup of what's here now.`)) return;
-        if (decks) Custom.decks = decks; /* first: old custom ids migrate through the file's decks */
-        Srs.replace(prog);
-        if (j.confuse) Confuse.replace(j.confuse);
-        if (j.days) store.set(KEYS.days, cleanDays(j.days));
-        store.set(KEYS.notes, j.notes ? cleanNotes(j.notes) : {});
-        let youChanged = false;
-        if (j.you && typeof j.you === "object" && !Array.isArray(j.you)) {
-          const cleanYou = {};
-          for (const k of ["name", "country", "job"]) if (typeof j.you[k] === "string" && j.you[k].trim()) cleanYou[k] = j.you[k].trim();
-          const prevYou = store.get(KEYS.you) || {};
-          youChanged = JSON.stringify(cleanYou) !== JSON.stringify(prevYou);
-          store.set(KEYS.you, cleanYou);
+        const prevDecksJson = JSON.stringify(Custom.decks);
+        const decksChanged = decks !== null && JSON.stringify(decks) !== prevDecksJson;
+        if (decks) {
+          Custom.decks = decks; /* first: old custom ids migrate through the file's decks */
+          if (decksChanged) store.set(KEYS.custom, decks);
         }
-        if (decks) { toast.afterReload(`Imported ${what}`); return Custom.commit(); } /* decks changed the card list — reloads */
-        if (youChanged) { toast.afterReload(`Imported ${what}`); return location.reload(); }
+        Srs.replace(prog);
+        if (j.confuse) Confuse.replace(j.confuse); else Confuse.reset();
+        store.set(KEYS.days, j.days ? cleanDays(j.days) : {});
+        store.set(KEYS.notes, j.notes ? cleanNotes(j.notes) : {});
+        store.set(KEYS.sprint, cleanSprint(j.sprint));
+        store.set(KEYS.newDay, null);
+        const cleanYou = {};
+        if (j.you && typeof j.you === "object" && !Array.isArray(j.you)) {
+          for (const k of ["name", "country", "job"])
+            if (typeof j.you[k] === "string" && j.you[k].trim()) cleanYou[k] = j.you[k].trim();
+        }
+        const prevYou = store.getObj(KEYS.you);
+        const youChanged = JSON.stringify(cleanYou) !== JSON.stringify(prevYou);
+        store.set(KEYS.you, cleanYou);
+        if (j.settings && typeof j.settings === "object" && !Array.isArray(j.settings)) {
+          const patch = {};
+          if (typeof j.settings.deck === "string" && QuizSession.isDeck(j.settings.deck)) patch.deck = j.settings.deck;
+          if (["jp", "en", "mix"].includes(j.settings.dir)) patch.dir = j.settings.dir;
+          if (["flip", "type", "listen", "match", "hear", "cloze", "mixed"].includes(j.settings.mode)) patch.mode = j.settings.mode;
+          if (Number.isFinite(j.settings.newn)) patch.newn = Math.min(50, Math.max(0, Math.round(j.settings.newn)));
+          for (const b of ["speak", "learn", "fonts", "kanji", "fourGrade"])
+            if (typeof j.settings[b] === "boolean") patch[b] = j.settings[b];
+          QuizSession.saveSettings(patch);
+        }
+        if (j.study && typeof j.study === "object" && !Array.isArray(j.study)) {
+          const st = {};
+          for (const b of ["fade", "readable", "pitch", "kanji", "romaji", "meaning", "furi"])
+            if (typeof j.study[b] === "boolean") st[b] = j.study[b];
+          store.set(KEYS.study, { ...store.getObj(KEYS.study), ...st });
+        }
+        if (j.seenSec && typeof j.seenSec === "object" && !Array.isArray(j.seenSec)) {
+          const seen = {};
+          for (const [k, v] of Object.entries(j.seenSec)) {
+            if (k === "__proto__" || k === "constructor" || k === "prototype") continue;
+            if (v) seen[k] = 1;
+          }
+          store.set(KEYS.seenSec, seen);
+        }
+        if (j.prefs && typeof j.prefs === "object" && !Array.isArray(j.prefs)) {
+          if (j.prefs.voice === "m" || j.prefs.voice === "f") Prefs.setVoice(j.prefs.voice);
+          if (typeof j.prefs.slow === "boolean") Prefs.setSlow(j.prefs.slow);
+          if (typeof j.prefs.rand === "boolean") Prefs.setRandVoice(j.prefs.rand);
+          if ((j.prefs.theme === "light" || j.prefs.theme === "dark") && window.KanaTheme) window.KanaTheme.set(j.prefs.theme);
+        }
+        if ((decksChanged || youChanged) && store.ok) {
+          toast.afterReload(`Imported ${what}`);
+          return location.reload();
+        }
         toast(`Imported ${what}`);
         onImport();
-      });
+      }).catch(() => alert("Couldn't read that file — try again."));
     });
 
     on("qreset", "click", () => {
-      if (!confirm("Wipe all quiz progress? This can't be undone (export first if unsure).")) return;
+      const recs = Object.keys(Srs.all()).length;
+      const notes = Object.keys(cleanNotes(store.get(KEYS.notes))).length;
+      const days = Object.keys(Srs.days()).length;
+      const details = `${recs} card record${recs === 1 ? "" : "s"}, ${notes} personal note${notes === 1 ? "" : "s"}, ${days} active day${days === 1 ? "" : "s"}`;
+      if (!confirm(`Wipe all quiz progress (${details})? This can't be undone (export first if unsure).`)) return;
       onReset();
       toast("Progress reset");
     });
@@ -79,8 +176,11 @@ const QuizPanels = (() => {
       ul.innerHTML = Custom.decks.length
         ? Custom.decks.map((d, i) => {
             const typed = Custom.cardsOf(d).filter((c) => !c.custom).length;
-            const picked = d.refs.length ? ` + ${d.refs.length} collected` : "";
-            return `<li><b>${esc(d.name)}</b> · ${d.cards.length} card${d.cards.length === 1 ? "" : "s"}${typed ? ` (${typed} typeable)` : ""}${picked}
+            const parts = [];
+            if (d.cards.length) parts.push(`${d.cards.length} card${d.cards.length === 1 ? "" : "s"}${typed ? ` (${typed} typeable)` : ""}`);
+            if (d.refs.length) parts.push(`${d.refs.length} collected`);
+            const summary = parts.length ? parts.join(" + ") : "0 cards";
+            return `<li><b>${esc(d.name)}</b> · ${summary}
               <span class="mdacts">
                 <button type="button" class="minibtn" data-editdeck="${i}">edit</button>
                 <button type="button" class="minibtn" data-dldeck="${i}">download</button>
@@ -118,15 +218,19 @@ const QuizPanels = (() => {
         $("md-csv").value = txt;
         if (!$("md-name").value) $("md-name").value = f.name.replace(/\.[^.]+$/, "");
         mdCount();
-      });
+      }).catch(() => alert("Couldn't read that file — try again."));
     });
     on("md-list", "click", (e) => {
       const act = (attr) => { const b = e.target.closest(`[data-${attr}]`); return b ? +b.dataset[attr] : null; };
       if (e.target.id === "md-sample") { $("md-csv").value = SAMPLE; $("md-name").value ||= "Sample deck"; mdCount(); return; }
       const del = act("deldeck");
       if (del !== null) {
-        const name = Custom.decks[del].name;
-        if (confirm(`Remove "${name}" from the trainer? Its cards and their progress go with it.`)) {
+        const d = Custom.decks[del];
+        const name = d.name;
+        const msg = d.cards.length === 0
+          ? `Remove "${name}" from the trainer? Your collected cards stay in their original decks with their progress intact.`
+          : `Remove "${name}" from the trainer? Its ${d.cards.length} custom card${d.cards.length === 1 ? "" : "s"} and their progress go with it.`;
+        if (confirm(msg)) {
           toast.afterReload(`Removed "${name}"`);
           Custom.remove(del);
         }
@@ -179,18 +283,21 @@ const QuizPanels = (() => {
       btn.disabled = true;
       try {
         /* the list gen_audio.py generated the clips from */
-        const texts = await (await fetch("tools/texts.json")).json();
+        const texts = await (await fetch("tools/texts.json", { cache: "no-cache" })).json();
         const todo = targets.flatMap(([, dir]) => texts.map((t) => dir + encodeURIComponent(t) + ".mp3"));
         const total = todo.length;
         let done = 0, failed = 0;
         const worker = async () => {
           for (let url; (url = todo.pop()) !== undefined;) {
-            try { if (!(await fetch(url)).ok) failed++; } catch { failed++; }
+            try {
+              const res = await fetch(url);
+              if (!res.ok || !(await caches.match(url))) failed++;
+            } catch { failed++; }
             offStatus(`saving… ${++done} / ${total}`);
           }
         };
         await Promise.all(Array.from({ length: 6 }, worker));
-        if (failed) offStatus(`${total - failed} of ${total} clips saved — ${failed} failed; try again on a steadier connection`);
+        if (failed) offStatus(`${total - failed} of ${total} clips saved — ${failed} failed; try again on a steadier connection or check storage space`);
         else {
           const next = { ...savedVoices() };
           targets.forEach(([v]) => { next[v] = Date.now(); });

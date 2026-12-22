@@ -3,26 +3,30 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Kana Trainer</title>
+<title>かな — Trainer</title>
 <meta name="description" content="Kana trainer: survival phrases split one kana per box, survival kanji, and a spaced-repetition quiz with audio. Progress saves in your browser.">
-<meta property="og:title" content="Kana Trainer">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://quincyforbes.github.io/kana/trainer.html">
+<meta property="og:title" content="かな — Trainer">
 <meta property="og:description" content="Phrases one kana per box, survival kanji, and a spaced-repetition quiz with neural-TTS audio.">
 <meta property="og:image" content="https://quincyforbes.github.io/kana/og.png">
 <meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://quincyforbes.github.io/kana/trainer.html">
 <meta name="theme-color" content="#F2F3EE" data-light="#F2F3EE" data-dark="#141814">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<script src="js/theme.js?v=30"></script>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='85'%3Eア%3C/text%3E%3C/svg%3E">
+<script src="js/theme.js?v=31"></script>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cstyle%3Etext%7Bfill:%231B221E%7D@media(prefers-color-scheme:dark)%7Btext%7Bfill:%23E7ECE7%7D%7D%3C/style%3E%3Ctext y='.9em' font-size='85'%3Eア%3C/text%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&family=Zen+Old+Mincho:wght@600;900&family=Shippori+Mincho:wght@500;700&family=Klee+One:wght@400;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/trainer.css?v=30">
-<link rel="stylesheet" href="css/site.css?v=30">
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&family=Zen+Old+Mincho:wght@600;900&family=Shippori+Mincho:wght@500;700&family=Klee+One:wght@400&family=IBM+Plex+Mono:wght@400;500&display=swap" onload="this.onload=null;this.rel='stylesheet'">
+<noscript><link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&family=Zen+Old+Mincho:wght@600;900&family=Shippori+Mincho:wght@500;700&family=Klee+One:wght@400&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet"></noscript>
+<link rel="stylesheet" href="css/trainer.css?v=31">
+<link rel="stylesheet" href="css/site.css?v=31">
 </head>
 <body class="has-bottomnav">
-<a class="skip" href="#view-study">Skip to content</a>
-<div class="sitebar" id="sitebar"></div>
+<a class="skip" href="#main">Skip to content</a>
+<header class="sitebar" id="sitebar"></header>
 <div class="wrap">
 
   <div class="bar" id="bar">
@@ -37,21 +41,23 @@
       <button class="tog" id="tR" aria-pressed="true">Romaji</button>
       <button class="tog" id="tM" aria-pressed="true">Meaning</button>
       <button class="tog" id="tF" aria-pressed="true" title="Hide the romaji under characters you have learned — hover or tap the meaning to peek">Fade learned</button>
-      <button class="tog" id="tP" aria-pressed="false" title="Pitch accent: a line over the high syllables, a tick where the pitch falls">Pitch</button>
+      <button class="tog" id="tP" aria-pressed="false" title="Pitch accent: a line over the high morae, a tick where the pitch falls">Pitch</button>
       <button class="tog" id="tK" aria-pressed="false" title="Show natural kanji with furigana above phrases">Kanji</button>
+      <button class="tog" id="tFuri" aria-pressed="true" title="Show reading furigana above kanji">Furigana</button>
       <button class="tog" id="tD" aria-pressed="false" title="Only phrases made entirely of characters you have learned">Readable now</button>
       <span class="search"><input id="q" type="search" placeholder="Search — &ldquo;please&rdquo;, &ldquo;train&rdquo;, ku&hellip;" title="Search every phrase and kanji — press / to jump here" aria-label="Search all study items"><button id="q-clear" type="button" aria-label="Clear search" hidden>×</button></span>
-      <span id="count"></span>
+      <span id="count" role="status" aria-live="polite"></span>
     </span>
   </div>
 
+  <main id="main" tabindex="-1">
   <div id="view-study" role="tabpanel" aria-labelledby="tab-study" tabindex="-1">
-    <header class="mast">
-      <p class="jp">かな・カナ・漢字</p>
+    <div class="mast">
+      <p class="jp" lang="ja">かな・カナ・漢字</p>
       <h1>Phrases, one kana per box</h1>
       <p>Every phrase split into single kana so you can see which character makes which sound. Study here, then flip to Quiz — it tracks every character, phrase and kanji separately and brings back what you miss.</p>
       <nav class="idx" id="idx"></nav>
-    </header>
+    </div>
 
     <div class="hello" id="hello" hidden>
       <p><b>New here?</b> ① Pick a section in the dropdown and read it out loud → ② flip to <b>Quiz</b> — it shows each new card first, then tests it and brings back what you miss → ③ <b>Progress</b> shows what stuck. Tap any 🔊 for audio, ＋ to keep something in a deck of your own.</p>
@@ -61,18 +67,18 @@
     <div class="rules">
       <h2>Seven times the chart lies to you</h2>
       <dl>
-        <dt>は</dt><dd>As a particle it's read <em>wa</em>, not <span>ha</span>. こんにちは → konnichi<em>wa</em></dd>
-        <dt>へ</dt><dd>As a particle it's read <em>e</em>, not <span>he</span>. えきへ → eki <em>e</em></dd>
-        <dt>を</dt><dd>Always <em>o</em>. It only ever appears as a particle.</dd>
-        <dt>っ／ッ</dt><dd>Small tsu. Doubles the next consonant, one beat of silence. けっこう → ke<em>kk</em>ou</dd>
-        <dt>ー</dt><dd>Katakana only. Stretches the vowel before it. コーヒー → kōhī</dd>
-        <dt>ゃゅょ</dt><dd>Small — they merge with the kana before. き + ゃ = <em>kya</em>, two letters, one beat.</dd>
-        <dt>です</dt><dd>The final <span>u</span> nearly vanishes. です sounds like <em>des</em>, ます like <em>mas</em>.</dd>
+        <dt lang="ja">は</dt><dd>As a particle it's read <em>wa</em>, not <span>ha</span>. <span lang="ja">こんにちは</span> → konnichi<em>wa</em></dd>
+        <dt lang="ja">へ</dt><dd>As a particle it's read <em>e</em>, not <span>he</span>. <span lang="ja">えきへ</span> → eki <em>e</em></dd>
+        <dt lang="ja">を</dt><dd>Always <em>o</em>. It only ever appears as a particle.</dd>
+        <dt lang="ja">っ／ッ</dt><dd>Small tsu. Doubles the next consonant, one beat of silence. <span lang="ja">けっこう</span> → ke<em>kk</em>ou</dd>
+        <dt lang="ja">ー</dt><dd>Katakana only. Stretches the vowel before it. <span lang="ja">コーヒー</span> → kōhī</dd>
+        <dt lang="ja">ゃゅょ</dt><dd>Small — they merge with the kana before. <span lang="ja">き</span> + <span lang="ja">ゃ</span> = <em>kya</em>, two letters, one beat.</dd>
+        <dt lang="ja">です</dt><dd>The final <span>u</span> nearly vanishes. <span lang="ja">です</span> sounds like <em>des</em>, <span lang="ja">ます</span> like <em>mas</em>.</dd>
       </dl>
     </div>
 
     <div id="out"></div>
-    <p class="empty" id="empty" hidden>No phrases match — the kana charts below stay put for reference.</p>
+    <p class="empty" id="empty" role="status" aria-live="polite" hidden>No phrases match — the kana charts below stay put for reference.</p>
     <div id="charts"></div>
     <nav id="secnav" class="secnav" hidden aria-label="Section navigation"></nav>
 
@@ -80,12 +86,13 @@
       <h2>Using this</h2>
       <p>Read a phrase box by box out loud before reading it as a word. Tap 🔊 to hear it. Then live in the <b>Quiz</b> tab: single characters, phrases and kanji are all separate decks, or take everything at once. A card you haven't met is shown in full first and asked a few cards later. Type-the-romaji mode checks your answer and accepts both Hepburn and Kunrei spelling (shi/si, tsu/tu). Misses come back within minutes; hits come back in days. Ten minutes a day beats an hour on Sunday.</p>
       <p><b>All decks</b> introduces things in a sensible order on its own — all of hiragana, then katakana, then phrases and kanji — or pick a single deck to stay on it. Typed mode is the one that builds speed. Hide the romaji with the <b>Romaji</b> toggle as soon as the characters start to stick. <b>Progress</b> shows exactly where you stand per deck.</p>
-      <p><b>Pitch.</b> The <b>Pitch</b> toggle draws each word's accent: a line over the syllables said high, and a tick where the pitch falls. Flat words (<em>heiban</em>) have no tick. Only words in the dictionary are marked — whole sentences are not. Standard Tokyo pronunciation; accents shown first are the main ones. Data: <a href="https://github.com/mifunetoshiro/kanjium" rel="noopener">Kanjium</a> (accents from Uros O.'s database), <a href="https://creativecommons.org/licenses/by-sa/4.0/" rel="noopener">CC BY-SA 4.0</a>.</p>
+      <p><b>Pitch.</b> The <b>Pitch</b> toggle draws each word's accent: a line over the morae said high, and a tick where the pitch falls. Flat words (<em>heiban</em>, 0) stay high into a following particle with no tick; tail-high words (<em>odaka</em>) stay high through the last mora and drop right after it, shown by a tick on the final mora. Only words in the dictionary are marked — whole sentences are not. Standard Tokyo pronunciation; accents shown first are the main ones. Data: <a href="https://github.com/mifunetoshiro/kanjium" rel="noopener">Kanjium</a> (accents from Uros O.'s database), <a href="https://creativecommons.org/licenses/by-sa/4.0/" rel="noopener">CC BY-SA 4.0</a>.</p>
       <p>Found a mistake? <a href="https://github.com/QuincyForbes/kana/issues" rel="noopener">Open an issue on GitHub</a>.</p>
     </div>
   </div>
 
   <div id="view-quiz" role="tabpanel" aria-labelledby="tab-quiz" tabindex="-1">
+    <h1 class="sr">Quiz</h1>
     <div class="qtop">
       <label class="opt grow"><span>Deck</span><select id="qdeck"></select></label>
       <label class="opt grow"><span>Mode</span><select id="qmode">
@@ -148,7 +155,7 @@
         <input type="file" id="md-fileinput" accept=".csv,.tsv,.txt" hidden>
       </div>
       <textarea id="md-csv" rows="5" spellcheck="false" aria-label="Cards, one per line" placeholder="日本, にほん, Japan&#10;水, みず, water&#10;ありがとう, , thanks"></textarea>
-      <div class="mdrow"><button id="md-import" type="button" class="primary">Save deck</button><span id="md-count" class="mdcount"></span></div>
+      <div class="mdrow"><button id="md-import" type="button" class="primary">Save deck</button><span id="md-count" class="mdcount" role="status" aria-live="polite"></span></div>
       <ul id="md-list"></ul>
     </details>
 
@@ -161,28 +168,29 @@
         <button id="qreset" type="button" class="danger">Reset all progress</button>
         <input type="file" id="qfile" accept=".json" hidden>
       </div>
+      <p id="qbackup-status" class="mdcount" role="status" aria-live="polite"></p>
     </details>
 
     <details class="panel" id="qoffline">
       <summary>Offline &amp; install</summary>
-      <p class="mdhelp">Once you've opened the site online, the pages work without a connection. Audio clips are kept as you play them — or fetch the whole current voice now (about 6 MB) so every clip plays offline.</p>
+      <p class="mdhelp">Once you've opened the site online, the pages work without a connection. Audio clips are kept as you play them — or fetch the whole current voice now (<span id="off-size">about 6 MB</span>) so every clip plays offline.</p>
       <div class="mdrow">
         <button id="off-save" type="button">Save audio for offline</button>
         <button type="button" data-install hidden>Install as an app</button>
-        <span id="off-status" class="mdcount" role="status"></span>
+        <span id="off-status" class="mdcount" role="status" aria-live="polite"></span>
       </div>
     </details>
   </div>
 
   <div id="view-shadow" role="tabpanel" aria-labelledby="tab-shadow" tabindex="-1">
-    <header class="mast">
-      <p class="jp">シャドーイング</p>
+    <div class="mast">
+      <p class="jp" lang="ja">シャドーイング</p>
       <h1>Say it with the voice</h1>
       <p>Listening isn't speaking. Hear a phrase, say it <b>along with</b> the voice (not after it), record yourself, then play the voice and your attempt back to back. Phrases come from characters you can already read. Nothing here is graded, and a recording stays on this device and is dropped when you move on.</p>
-    </header>
+    </div>
     <p class="qwarn" id="shadow-early" hidden>You haven't learned many characters yet, so these are the shortest phrases. Once you've answered some kana in the Quiz, this view fills with phrases you can read.</p>
     <div class="qcard shadow" id="shadow-card"></div>
-    <p class="mdcount" id="shadow-note" role="status"></p>
+    <p class="mdcount" id="shadow-note" role="status" aria-live="polite"></p>
     <div class="shopts">
       <label><input type="checkbox" id="sh-slow"> slow audio</label>
       <label><input type="checkbox" id="sh-male"> male voice</label>
@@ -193,6 +201,7 @@
   </div>
 
   <div id="view-progress" role="tabpanel" aria-labelledby="tab-progress" tabindex="-1">
+    <h1 class="sr">Progress</h1>
     <div class="pfirst" id="pfirst" hidden>
       <p><b>Nothing reviewed yet.</b> Everything you grade in the Quiz lands here — streak, what's due, and how each deck is coming along.</p>
       <button type="button" class="qb" id="pstart">Start the quiz</button>
@@ -206,11 +215,12 @@
     </div>
     <div id="pbars"></div>
     <div class="plists">
-      <div><h3>Learned</h3><ul id="pknown"></ul></div>
-      <div><h3>Your mix-ups <button id="pmixDrill" type="button" class="minibtn" hidden>drill these now</button></h3><ul id="pmix"></ul></div>
-      <div><h3>Keeps tripping you <button id="plapseDrill" type="button" class="minibtn" hidden>drill these now</button><button id="plapseSave" type="button" class="minibtn" hidden>save as a deck</button></h3><ul id="plapse"></ul></div>
+      <div><div class="plist-head"><h3>Known</h3></div><ul id="pknown"></ul></div>
+      <div><div class="plist-head"><h3>Your mix-ups</h3><span class="plist-acts"><button id="pmixDrill" type="button" class="minibtn" hidden>drill these now</button></span></div><ul id="pmix"></ul></div>
+      <div><div class="plist-head"><h3>Keeps tripping you</h3><span class="plist-acts"><button id="plapseDrill" type="button" class="minibtn" hidden>drill these now</button><button id="plapseSave" type="button" class="minibtn" hidden>save as a deck</button></span></div><ul id="plapse"></ul></div>
     </div>
   </div>
+  </main>
 </div>
 
 <div class="bottomnav" role="tablist" aria-label="Trainer views">
@@ -220,25 +230,25 @@
   <button class="tab" role="tab" data-mode="progress" aria-controls="view-progress" aria-selected="false" tabindex="-1">Progress</button>
 </div>
 
-<script src="js/site.js?v=30"></script>
-<script src="js/store.js?v=30"></script>
-<script src="js/srs.js?v=30"></script>
-<script src="js/kana-data.js?v=30"></script>
-<script src="js/pitch-data.js?v=30"></script>
-<script src="js/phrase-kanji.js?v=30"></script>
-<script src="js/trainer-data.js?v=30"></script>
-<script src="js/legacy-ids.js?v=30"></script>
-<script src="js/decks.js?v=30"></script>
-<script src="js/trainer-romaji.js?v=30"></script>
-<script src="js/trainer-cards.js?v=30"></script>
-<script src="js/trainer-session.js?v=30"></script>
-<script src="js/trainer-ui.js?v=30"></script>
-<script src="js/dialogues.js?v=30"></script>
-<script src="js/trainer-study.js?v=30"></script>
-<script src="js/trainer-panels.js?v=30"></script>
-<script src="js/trainer-quiz.js?v=30"></script>
-<script src="js/trainer-progress.js?v=30"></script>
-<script src="js/trainer-shadow.js?v=30"></script>
-<script src="js/trainer.js?v=30"></script>
+<script src="js/site.js?v=31"></script>
+<script src="js/store.js?v=31"></script>
+<script src="js/srs.js?v=31"></script>
+<script src="js/kana-data.js?v=31"></script>
+<script src="js/pitch-data.js?v=31"></script>
+<script src="js/phrase-kanji.js?v=31"></script>
+<script src="js/trainer-data.js?v=31"></script>
+<script src="js/legacy-ids.js?v=31"></script>
+<script src="js/decks.js?v=31"></script>
+<script src="js/trainer-romaji.js?v=31"></script>
+<script src="js/trainer-cards.js?v=31"></script>
+<script src="js/trainer-session.js?v=31"></script>
+<script src="js/trainer-ui.js?v=31"></script>
+<script src="js/dialogues.js?v=31"></script>
+<script src="js/trainer-study.js?v=31"></script>
+<script src="js/trainer-panels.js?v=31"></script>
+<script src="js/trainer-quiz.js?v=31"></script>
+<script src="js/trainer-progress.js?v=31"></script>
+<script src="js/trainer-shadow.js?v=31"></script>
+<script src="js/trainer.js?v=31"></script>
 </body>
 </html>

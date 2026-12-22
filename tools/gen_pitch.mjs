@@ -18,7 +18,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const src = process.argv[2];
 if (!src) { console.error('usage: node tools/gen_pitch.mjs path/to/accents.txt'); process.exit(1); }
 const { loadApp } = await import(pathToFileURL(join(root, 'tools/load-app.mjs')).href);
-const { CARDS } = loadApp();
+const { CARDS, splitMorae } = loadApp();
 
 const hira = (s) => s.replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60));
 const isKana = (s) => /^[぀-ヿー]+$/.test(s);
@@ -29,16 +29,19 @@ const DENY = {
 };
 
 const byHead = new Map(), byRead = new Map(), byPair = new Map();
-for (const line of readFileSync(src, 'utf8').split('\n')) {
-  const [w, r0, a] = line.split('\t');
+for (const line of readFileSync(src, 'utf8').split(/\r?\n/)) {
+  const [w, r0, a0] = line.split('\t');
+  const a = a0 ? a0.trim() : '';
   if (!w || !a) continue;
-  const acc = [...new Set(a.trim().split(',').map(Number))];
-  if (acc.some((n) => !Number.isInteger(n) || n < 0)) continue;
+  const parts = a.split(',').map((p) => p.trim());
+  if (!parts.length || parts.some((p) => !/^\d+$/.test(p))) continue;
+  const acc = [...new Set(parts.map(Number))];
   const r = hira(r0 || (isKana(w) ? w : ''));
   if (!r) continue;
   (byHead.get(w) || byHead.set(w, []).get(w)).push({ r, acc });
   (byRead.get(r) || byRead.set(r, []).get(r)).push({ w, acc });
-  byPair.set(w + '|' + r, acc);
+  const pk = w + '|' + r;
+  (byPair.get(pk) || byPair.set(pk, []).get(pk)).push({ acc });
 }
 const sameAcc = (list) => new Set(list.map((x) => x.acc.join(','))).size === 1;
 
@@ -47,7 +50,8 @@ for (const c of CARDS) {
   if (c.custom || DENY[c.id]) continue;
   let acc = null, how = '';
   if (c.type === 'kanji') {
-    acc = byPair.get(c.kanji + '|' + hira(c.furi)); how = 'word+reading';
+    const list = byPair.get(c.kanji + '|' + hira(c.furi));
+    if (list && sameAcc(list)) { acc = list[0].acc; how = 'word+reading'; }
   } else if (c.type === 'phrase') {
     const text = c.kana.join(''), r = hira(text);
     const head = (byHead.get(text) || []).filter((e) => e.r === r);
@@ -61,7 +65,16 @@ for (const c of CARDS) {
       if (list && sameAcc(list)) { acc = list[0].acc; how = 'unique reading'; }
     }
   }
-  if (acc) { out[c.id] = acc; report.push(`${how.padEnd(14)} ${c.id} ${acc.join(',')}`); }
+  if (acc) {
+    const n = c.type === 'phrase' ? c.kana.length : splitMorae(c.furi).length;
+    if (c.type === 'phrase' && c.kana.length !== splitMorae(c.kana.join('')).length) continue;
+    if (!acc.length || acc.some((x) => !Number.isInteger(x) || x < 0 || x > n)) {
+      console.warn(`skipping out-of-range accent for ${c.id}: [${acc.join(',')}] (morae=${n})`);
+      continue;
+    }
+    out[c.id] = acc;
+    report.push(`${how.padEnd(14)} ${c.id} ${acc.join(',')}`);
+  }
 }
 
 const body = Object.entries(out).map(([id, a]) => `  ${JSON.stringify(id)}: ${JSON.stringify(a)}`).join(',\n');

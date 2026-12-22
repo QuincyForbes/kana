@@ -9,7 +9,7 @@ Sentences are sent with a closing 。 (statements) or ？ (questions) so the voi
 falling or rising ending instead of guessing; the file name stays the bare text.
 Add --redo-sentences to regenerate just the existing sentence clips.
 """
-import argparse, asyncio, json, re, sys
+import argparse, asyncio, json, os, re, sys
 from pathlib import Path
 import edge_tts
 
@@ -47,7 +47,7 @@ VOICE_OVERRIDE = json.loads(_vo.read_text(encoding="utf8")) if _vo.exists() and 
 def spoken(text):
     if text in VOICE_OVERRIDE:
         return text + VOICE_OVERRIDE[text]
-    if text in SUFFIX_OVERRIDE:
+    if "Nanami" in args.voice and text in SUFFIX_OVERRIDE:
         return text + SUFFIX_OVERRIDE[text]
     if not is_sentence(text):
         return text
@@ -58,14 +58,23 @@ TEXTS = json.loads((Path(__file__).parent / "texts.json").read_text(encoding="ut
 
 async def gen(text, sem):
     dest = OUT / f"{text}.mp3"
-    if dest.exists() and dest.stat().st_size > 0 and not (args.redo_sentences and is_sentence(text) and dest.stat().st_mtime < args.since):
+    if dest.exists() and dest.stat().st_size >= 500 and not (args.redo_sentences and is_sentence(text) and dest.stat().st_mtime < args.since):
         return "skip"
+    tmp = OUT / f"{text}.mp3.tmp"
     async with sem:
         for attempt in range(3):
             try:
-                await edge_tts.Communicate(spoken(text), args.voice, rate=args.rate).save(str(dest))
+                await edge_tts.Communicate(spoken(text), args.voice, rate=args.rate).save(str(tmp))
+                if not tmp.exists() or tmp.stat().st_size < 500:
+                    raise RuntimeError(f"empty or truncated audio ({tmp.stat().st_size if tmp.exists() else 0} bytes)")
+                os.replace(tmp, dest)
                 return "ok"
             except Exception as e:
+                if tmp.exists():
+                    try:
+                        tmp.unlink()
+                    except OSError:
+                        pass
                 if attempt == 2:
                     print(f"FAIL {text}: {e}", file=sys.stderr)
                     return "fail"
@@ -75,6 +84,9 @@ async def main():
     OUT.mkdir(parents=True, exist_ok=True)
     sem = asyncio.Semaphore(4)
     r = await asyncio.gather(*(gen(t, sem) for t in TEXTS))
-    print(f"{args.voice} -> {OUT}: ok={r.count('ok')} skipped={r.count('skip')} failed={r.count('fail')} of {len(TEXTS)}")
+    failed = r.count('fail')
+    print(f"{args.voice} -> {OUT}: ok={r.count('ok')} skipped={r.count('skip')} failed={failed} of {len(TEXTS)}")
+    if failed > 0:
+        sys.exit(1)
 
 asyncio.run(main())

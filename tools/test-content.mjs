@@ -3,20 +3,21 @@
 // modifiers are marked where they should be, and every character has its
 // audio, strokes, mnemonic, sketch and example words.
 //   node tools/test-content.mjs
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { loadApp, checker } from './load-app.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (f) => readFileSync(join(root, f), 'utf8');
-const { DATA, KANJI, CARDS, kanaToRomaji, spokenRom, PITCH, PHRASE_KANJI, PHRASE_CLOZE } = loadApp();
+const { DATA, KANJI, CARDS, kanaToRomaji, spokenRom, PITCH, PHRASE_KANJI, PHRASE_CLOZE, DIALOGUES } = loadApp();
 const { GOJU, DAKU, YOON, EXTRA, KANA_INFO, TRICKY } =
-  new Function(read('js/kana-data.js') + '; return { GOJU, DAKU, YOON, EXTRA, KANA_INFO, TRICKY };')();
-const { WORDS, PAIRS } = new Function(read('js/guide-words.js') + '; return { WORDS, PAIRS };')();
-const STROKES = new Function(read('js/strokes.js') + '; return STROKES;')();
-const SHAPES = new Function(read('js/guide-shapes.js') + '; return SHAPES;')();
-const DIALOGUES = new Function(read('js/dialogues.js') + '; return DIALOGUES;')();
+  new Function('"use strict";\n' + read('js/kana-data.js') + '\n;\nreturn { GOJU, DAKU, YOON, EXTRA, KANA_INFO, TRICKY };')();
+const { ROM2KANA } = new Function('"use strict";\n' + [read('js/kana-data.js'), read('js/guide-data.js'), 'return { ROM2KANA };'].join('\n;\n'))();
+const { WORDS, PAIRS } = new Function('"use strict";\n' + read('js/guide-words.js') + '\n;\nreturn { WORDS, PAIRS };')();
+const STROKES = new Function('"use strict";\n' + read('js/strokes.js') + '\n;\nreturn STROKES;')();
+const SHAPES = new Function('"use strict";\n' + read('js/guide-shapes.js') + '\n;\nreturn SHAPES;')();
+const Conj = new Function('"use strict";\n' + read('js/guide-conj.js') + '\n;\nreturn Conj;')();
 const { is, done } = checker();
 const none = (list, label) => is(list, [], label);
 
@@ -62,11 +63,17 @@ none(TRICKY.filter((t) => t.g.some((g, i) => K2R[g] !== t.l[i])).map((t) => t.g.
 
 /* ---- audio: a clip in both voices for everything with a recorded reading ---- */
 const want = new Set([...cells.map((c) => c[0]), ...EXTRA.map((e) => e[0]), ...phrases.map((p) => p.text),
-  ...KANJI.map((k) => k[1]), ...Object.values(WORDS).flat().map((w) => w[0]), ...PAIRS.flat().map((w) => w[0])]);
+  ...KANJI.map((k) => k[1]), ...Object.values(WORDS).flat().map((w) => w[0]), ...PAIRS.flat().map((w) => w[0]),
+  ...DIALOGUES.flatMap((d) => d.lines.map((l) => l[2]))]);
 const listed = new Set(JSON.parse(read('tools/texts.json')));
 is([[...want].filter((t) => !listed.has(t)), [...listed].filter((t) => !want.has(t))], [[], []], 'tools/texts.json is exactly what the app speaks');
-for (const dir of ['audio/ja', 'audio/ja-m'])
-  none([...want].filter((t) => { const f = join(root, dir, t + '.mp3'); return !existsSync(f) || statSync(f).size < 500; }), `${dir} has a clip for every text`);
+for (const dir of ['audio/ja', 'audio/ja-m']) {
+  const entries = readdirSync(join(root, dir));
+  none(entries.filter((f) => !f.endsWith('.mp3')), `${dir} contains only .mp3 files`);
+  const onDisk = new Set(entries.filter((f) => f.endsWith('.mp3')).map((f) => f.slice(0, -4).normalize('NFC')));
+  none([...listed].filter((t) => { const f = join(root, dir, t + '.mp3'); return !onDisk.has(t) || !existsSync(f) || statSync(f).size < 500; }), `${dir} has a clip for every text in texts.json`);
+  none([...onDisk].filter((t) => !listed.has(t)), `${dir} has no orphaned audio clips`);
+}
 
 /* ---- pitch accent: only real cards, and an accent that fits the word ---- */
 const morae = (s) => [...s].filter((ch) => !/[ゃゅょャュョぁぃぅぇぉァィゥェォ]/.test(ch)).length;
@@ -82,6 +89,11 @@ is([PITCH['p:おはよう'], PITCH['p:ありがとう'], PITCH['k:水']], [[0], 
 
 /* ---- phrase kanji + furigana: every entry matches a real phrase and its exact kana ---- */
 none(Object.keys(PHRASE_KANJI).filter((id) => byId.get(id)?.type !== 'phrase' || byId.get(id).custom), 'every PHRASE_KANJI entry belongs to a built-in phrase');
+none(Object.entries(PHRASE_KANJI).filter(([id, segs]) =>
+  !Array.isArray(segs) || !segs.length || segs.some((s) =>
+    !Array.isArray(s) || (s.length !== 1 && s.length !== 2) || s.some((x) => typeof x !== 'string' || !x.length)
+  )
+).map(([id]) => id), 'every PHRASE_KANJI segment has arity 1 or 2 with non-empty strings');
 none(Object.entries(PHRASE_KANJI).filter(([id, segs]) => {
   const c = byId.get(id);
   return !c || segs.map((s) => s[1] || s[0]).join('') !== c.kana.join('');
@@ -96,8 +108,72 @@ none(Object.entries(PHRASE_CLOZE).filter(([id, [idx, part, hint, ban = []]]) => 
   return !c || c.kana[idx] !== part || !hint || !hint.trim() || distractors.length < 3;
 }).map(([id]) => id), 'every PHRASE_CLOZE index matches the exact particle and has >=3 unambiguous distractors');
 
-/* ---- mini-dialogues: every line has recorded clips in both voices ---- */
+/* ---- mini-dialogues: structure + recorded clips in both voices ---- */
+is(new Set(DIALOGUES.map((d) => d.id)).size, DIALOGUES.length, 'DIALOGUES ids are unique');
+none(DIALOGUES.filter((d) => !d.id || !Array.isArray(d.opts) || !Number.isInteger(d.ans) || d.ans < 0 || d.ans >= d.opts.length).map((d) => d.id),
+  'every DIALOGUES entry has a valid answer index');
+none(DIALOGUES.flatMap((d) => d.lines.filter((l) => l[0] !== 'f' && l[0] !== 'm').map((l) => `${d.id}:${l[0]}`)),
+  'every DIALOGUES line uses voice f or m');
 none(DIALOGUES.flatMap((d) => d.lines.map((l) => l[2])).filter((t) => !listed.has(t)), 'every dialogue line has a recorded audio clip');
+
+/* ---- guide.html play buttons & conjugation drill ---- */
+{
+  const guideHtml = read('guide.html');
+  const plays = [...guideHtml.matchAll(/data-play="([^"]+)"/g)].map((m) => m[1]);
+  const playWords = [...guideHtml.matchAll(/data-play-word="([^"]+)"/g)].map((m) => m[1]);
+  is(plays.length > 0 && playWords.length > 0, true, 'guide.html has data-play and data-play-word buttons');
+  none(plays.filter((k) => !Object.hasOwn(ROM2KANA, k)), 'every guide.html data-play exists in ROM2KANA');
+  none(playWords.filter((w) => !listed.has(w)), 'every guide.html data-play-word exists in tools/texts.json');
+
+  const oishiiPast = Conj.POOL.find((x) => x.base === 'おいしい' && x.target.startsWith('past ('));
+  const oishiiNeg = Conj.POOL.find((x) => x.base === 'おいしい' && x.target.startsWith('negative'));
+  const tabePast = Conj.POOL.find((x) => x.base === 'たべます' && x.target === 'past');
+  const kireiNeg = Conj.POOL.find((x) => x.base === 'きれい' && x.target.startsWith('negative'));
+  is(Conj.matches('oishiikattadesu', oishiiPast), false, 'guide-conj rejects *oishiikattadesu');
+  is(Conj.matches('oishiikunaidesu', oishiiNeg), false, 'guide-conj rejects *oishiikunaidesu');
+  is(Conj.matches('oishikattadesu', oishiiPast), true, 'guide-conj accepts oishikattadesu');
+  is(Conj.matches('美味しかったです', oishiiPast), true, 'guide-conj accepts kanji 美味しかったです');
+  is(Conj.matches('おいしくありません', oishiiNeg), true, 'guide-conj accepts polite おいしくありません');
+  is(Conj.matches('食べました', tabePast), true, 'guide-conj accepts kanji 食べました');
+  is(Conj.matches('kirei dewa arimasen', kireiNeg), true, 'guide-conj accepts kirei dewa arimasen');
+}
+
+/* ---- index.html milestone totals match CARDS ---- */
+{
+  const idxHtml = read('index.html');
+  const stageNums = [...idxHtml.matchAll(/stageStats\([^,]+,\s*(\d+)\)/g)].map((m) => Number(m[1]));
+  const cardCounts = [
+    CARDS.filter((c) => c.id.startsWith('hg-')).length,
+    CARDS.filter((c) => c.id.startsWith('kt-') || c.id.startsWith('kx-')).length,
+    CARDS.filter((c) => c.id.startsWith('p:')).length,
+    CARDS.filter((c) => c.id.startsWith('k:')).length,
+  ];
+  is(stageNums, cardCounts, 'index.html milestone totals match CARDS counts (104, 120, 255, 30)');
+}
+
+/* ---- cache-bust versions & local js/css assets across all HTML files and sw.js ---- */
+{
+  const swMatch = read('sw.js').match(/const VERSION = (\d+);/);
+  is(!!swMatch, true, 'sw.js declares const VERSION = N;');
+  const ver = swMatch ? swMatch[1] : '';
+  const htmlFiles = readdirSync(root).filter((f) => f.endsWith('.html')).sort();
+  is(htmlFiles.length >= 5, true, 'all site HTML files discovered');
+  const badTags = [];
+  const missingFiles = [];
+  for (const f of htmlFiles) {
+    const src = read(f);
+    const tags = [...src.matchAll(/(?:src|href)="((?:js|css)\/[^"]+)"/g)].map((m) => m[1]);
+    if (!tags.length) badTags.push(`${f}: no local js/css tags`);
+    for (const url of tags) {
+      const m = url.match(/^((?:js|css)\/[^?]+)\?v=(\d+)$/);
+      if (!m) { badTags.push(`${f}: unversioned ${url}`); continue; }
+      if (m[2] !== ver) badTags.push(`${f}: ${url} != ?v=${ver}`);
+      if (!existsSync(join(root, m[1]))) missingFiles.push(`${f}: missing ${m[1]}`);
+    }
+  }
+  none(badTags, `all HTML js/css tags carry ?v=${ver} matching sw.js`);
+  none(missingFiles, 'every referenced js/css file exists on disk');
+}
 
 /* ---- cards ---- */
 is(CARDS.length, 2 * cells.length + EXTRA.length + phrases.length + KANJI.length, 'one card per character, phrase and kanji');

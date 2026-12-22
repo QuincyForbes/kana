@@ -37,7 +37,9 @@ function updateDueBadge(){
 let modeInitialized = false;
 /* keepFocus: the switch came from a tab itself (click or arrow keys), so
    focus stays there; any other switch moves it into the new panel.          */
-function setMode(mode, { keepFocus = false } = {}) {
+function setMode(mode, { keepFocus = false, force = false } = {}) {
+  if (modeInitialized && mode === currentMode && !force) return;
+  if (typeof DeckMenu !== "undefined" && typeof DeckMenu.close === "function") DeckMenu.close();
   currentMode = mode;
   document.body.className = document.body.className.replace(/mode-\w+/g, "").trim();
   document.body.classList.add("mode-" + mode);
@@ -83,6 +85,7 @@ StudyView.render();
 StudyView.wire();
 if (typeof Dialogues !== "undefined") Dialogues.wire();
 Quiz.wire();
+Progress.wire();
 Shadow.wire();
 document.querySelectorAll(".tab").forEach((t) => (t.onclick = () => setMode(t.dataset.mode, { keepFocus: true })));
 /* arrow keys walk the tabs, Home/End jump to the ends */
@@ -99,12 +102,13 @@ document.querySelectorAll('[role="tablist"]').forEach((list) => list.addEventLis
 if (hashSec) StudyView.go(hashSec);
 setMode(MODES.includes(hashMode) ? hashMode : "study");
 updateDueBadge();
+document.addEventListener("visibilitychange", () => { if (!document.hidden) updateDueBadge(); });
 window.addEventListener("hashchange", () => {
   const [m, arg, sub] = readHash();
   if (!MODES.includes(m)) return;
   if (m === "quiz" && arg) Quiz.setDeck(arg);
   if (m === "quiz" && sub) Quiz.setQuizMode(sub);
-  if (m !== currentMode || (m === "quiz" && (arg || sub))) setMode(m);
+  if (m !== currentMode || (m === "quiz" && (arg || sub))) setMode(m, { force: m === "quiz" && !!(arg || sub) });
   if (m === "study" && arg && arg !== StudyView.current()) StudyView.go(arg);
 });
 
@@ -117,7 +121,28 @@ window.addEventListener("storage", (e) => {
     return;
   }
   if (e.key === KEYS.confuse) {
-    Confuse.replace(store.get(KEYS.confuse));
+    if (typeof Confuse.reload === "function") Confuse.reload();
+    if (currentMode === "progress") Progress.render();
+    return;
+  }
+  if (e.key === KEYS.custom) {
+    if (typeof Decks.reload === "function") Decks.reload(RESERVED_DECKS);
+    if (currentMode === "progress") Progress.render();
+    return;
+  }
+  if (e.key === KEYS.days) {
+    if (currentMode === "progress") Progress.render();
+    return;
+  }
+  if (e.key === null) {
+    Quiz.syncPrefs();
+    syncAudioChecks("sh-male", "sh-rand", "sh-slow");
+    if (typeof Confuse.reload === "function") Confuse.reload();
+    if (typeof Decks.reload === "function") Decks.reload(RESERVED_DECKS);
+    Srs.reload();
+    updateDueBadge();
+    Quiz.refresh();
+    if (currentMode === "study") StudyView.refresh();
     if (currentMode === "progress") Progress.render();
     return;
   }
@@ -144,10 +169,36 @@ if (!store.get(KEYS.hello) && !Object.keys(Srs.all()).length) {
   }
 }
 
+function showStorageBanner(html) {
+  let el = document.querySelector(".storage-warn");
+  if (!el) {
+    el = document.createElement("p");
+    el.className = "qwarn storage-warn";
+    el.setAttribute("role", "alert");
+    const anchor = $("main") || $("bar");
+    if (anchor === $("main")) anchor.before(el);
+    else if (anchor) anchor.after(el);
+  }
+  el.innerHTML = html;
+}
+
 if (!store.ok) {
-  const warn = document.createElement("p");
-  warn.className = "qwarn";
-  warn.innerHTML =
-    "<b>This browser is blocking storage</b>, so quiz progress lasts only until you close the tab — use Export progress (under Backup &amp; reset) to keep it.";
-  $("qarea").before(warn);
+  showStorageBanner(
+    "<b>This browser is blocking storage</b>, so quiz progress lasts only until you close the tab — use Export progress (under Quiz → Backup &amp; reset) to keep it."
+  );
+}
+
+let writeWarned = false;
+if (typeof store.onWriteError === "function") {
+  store.onWriteError((err) => {
+    if (writeWarned) return;
+    writeWarned = true;
+    const quota = err?.name === "QuotaExceededError" || err?.code === 22;
+    toast(quota
+      ? "Browser storage is full — export a backup so you don't lose progress."
+      : "Couldn't save to browser storage — export a backup to keep your progress.", 5000);
+    showStorageBanner(
+      `<b>${quota ? "Browser storage is full" : "Storage write failed"}</b> — export a backup (under Quiz → Backup &amp; reset) so you don't lose progress.`
+    );
+  });
 }

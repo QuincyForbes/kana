@@ -6,7 +6,13 @@ const Quiz = (() => {
   const S = QuizSession, session = S.state, settings = S.settings;
   const { counterpart, clozeOf, listening, hearing, matching, clozing, typedApplies } = S;
   const FONT_LABEL = { gothic: "Gothic", mincho: "Mincho", hand: "Handwritten" };
-  const ivLabel = (d) => (!d ? "2m" : d >= 60 ? `${Math.round(d / 30)}mo` : `${d}d`);
+  const againMins = Math.max(1, Math.round(CONFIG.againDelay / 60e3));
+  const ivLabel = (d) => (d == null ? "" : !d ? `${againMins}m` : d >= 60 ? `${Math.round(d / 30)}mo` : `${d}d`);
+  const ivTag = (c, g) => {
+    if (S.sprinting()) return "";
+    const lbl = ivLabel(S.previewInterval(c, g));
+    return lbl ? ` <small>${lbl}</small>` : "";
+  };
   const cardNote = (id) => cleanNotes(store.get(KEYS.notes))[id] || "";
   const saveCardNote = (id, text) => {
     const all = cleanNotes(store.get(KEYS.notes));
@@ -17,21 +23,59 @@ const Quiz = (() => {
 
   /* memory hook for the 46 base characters, from the guide. Looked up by
      glyph (BASE_LINK), not romaji — を and お share "o", ウォ and を "wo". */
-  const mnemOf = (c) => {
-    const m = c.type === "char" ? MNEM[BASE_LINK[c.char]] : null;
-    return m ? m[K2H[c.char] !== undefined ? 1 : 0] : "";
+  const mnemOf = (c, ch) => {
+    const g = ch || c.char;
+    const m = c.type === "char" ? MNEM[BASE_LINK[g]] : null;
+    return m ? m[K2H[g] !== undefined ? 1 : 0] : "";
   };
-  const speak = (c) => Speech.say(speechText(c), hasClip(c));
-  /* screen readers hear the prompt and the verdict, not every re-render */
-  const announce = (text) => { const live = $("qlive"); if (live) live.textContent = text; };
+  let slowRestore = null;
+  const clearSlowOverride = () => { if (slowRestore) { slowRestore(); slowRestore = null; } };
+  function speak(c, { slow = false } = {}) {
+    clearSlowOverride();
+    if (slow && !Prefs.slow()) {
+      const orig = Prefs.slow;
+      Prefs.slow = () => true;
+      slowRestore = () => { Prefs.slow = orig; };
+    }
+    const p = Speech.say(speechText(c), hasClip(c));
+    return Promise.resolve(p).then((res) => {
+      clearSlowOverride();
+      if (res === "blocked") {
+        const rep = $("bReplay");
+        if (rep) rep.textContent = "🔊 Tap to play";
+      }
+      return res;
+    }, (err) => { clearSlowOverride(); throw err; });
+  }
+  /* screen readers hear the prompt and the verdict, not every re-render.
+     Clear and re-set after a short tick so consecutive identical prompts still announce. */
+  let liveTimer = 0;
+  const announce = (html) => {
+    const live = $("qlive");
+    if (!live) return;
+    clearTimeout(liveTimer);
+    live.innerHTML = "";
+    liveTimer = setTimeout(() => { live.innerHTML = html; }, 30);
+  };
+  const focusInCard = (el) => {
+    if (!el || !document.body.classList.contains("mode-quiz")) return;
+    const ae = document.activeElement;
+    if (!ae || ae === document.body || ae === $("view-quiz") || $("qarea")?.contains(ae))
+      el.focus({ preventScroll: true });
+  };
 
   /* draw the card the session just dealt, warming the clip after it */
+  let preAudio = null;
   function show() {
     const up = session.queue[0];
     if (up && hasClip(up) && !Prefs.randVoice()) {
-      const pre = new Audio();
-      pre.preload = "auto";
-      pre.src = Prefs.voiceDirs()[0] + encodeURIComponent(speechText(up)) + ".mp3";
+      const url = Prefs.voiceDirs()[0] + encodeURIComponent(speechText(up)) + ".mp3";
+      if (navigator.serviceWorker?.controller) fetch(url).catch(() => {});
+      else {
+        if (!preAudio) { preAudio = new Audio(); preAudio.preload = "auto"; }
+        preAudio.src = url;
+        preAudio.load();
+      }
     }
     render();
   }
@@ -52,6 +96,7 @@ const Quiz = (() => {
     const r = S.endSprint(completed);
     document.body.classList.remove("sprinting");
     $("qsprint").textContent = "60s sprint";
+    $("qdeck").disabled = false;
     $("sprint-box").hidden = true;
     $("qsession").hidden = false;
     if (completed) {
@@ -63,15 +108,18 @@ const Quiz = (() => {
       announce(`Sprint over — ${r.count} correct.`);
       $("qsprint-again").onclick = startSprint;
       $("qsprint-done").onclick = deal;
+      focusInCard($("qsprint-again"));
     } else if (redeal) deal();
   }
   function startSprint() {
     if (S.sprinting()) return stopSprint(false);
     if (!S.startSprint()) {
+      const empty = S.deckCards().length === 0;
       $("qarea").innerHTML = `<div class="qcard"><div class="qdone">
-        <p><b>Nothing to sprint through here.</b> This deck only has flip-and-grade cards — pick a deck with kana readings.</p>
+        <p><b>Nothing to sprint through here.</b> ${empty ? "This deck has no cards yet." : "This deck only has flip-and-grade cards — pick a deck with kana readings."}</p>
         <div class="qbtns"><button class="qb ghost" id="qrefill">Back to reviews</button></div></div></div>`;
       $("qrefill").onclick = deal;
+      focusInCard($("qrefill"));
       return;
     }
     left = 60;
@@ -81,6 +129,7 @@ const Quiz = (() => {
     }, 1000);
     document.body.classList.add("sprinting");
     $("qsprint").textContent = "Stop sprint";
+    $("qdeck").disabled = true;
     $("sprint-box").hidden = false;
     $("qsession").hidden = true;
     $("sprint-left").textContent = "60";
@@ -90,6 +139,8 @@ const Quiz = (() => {
 
   function grade(good) {
     if (!session.current) return;
+    Speech.stop();
+    clearSlowOverride();
     S.grade(good);
     if (S.sprinting()) { $("sprint-count").textContent = S.sprintCount(); render(); }
     else show();
@@ -98,6 +149,8 @@ const Quiz = (() => {
 
   function undo() {
     if (!S.undo()) return;
+    Speech.stop();
+    clearSlowOverride();
     render();
     updateDueBadge();
   }
@@ -123,20 +176,43 @@ const Quiz = (() => {
   const meanBlock = (t, hide) => `<p class="qmean${hide ? " qhide" : ""}">${t}</p>`;
   const romBlock = (t, hide) => `<p class="qrom${hide ? " qhide" : ""}">${t}</p>`;
 
-  /* strip grammar explanations (" — を marks…") before showing a Cloze prompt */
+  /* strip grammar explanations (" — を marks…") before showing a Cloze or Meaning→JP prompt */
   const clozeGloss = (m) => String(m || "").split(" — ")[0];
+
+  /* Cloze sentence with optional kanji+furigana support (PHRASE_KANJI) */
+  function clozeSentenceHTML(c, idx, part) {
+    const blank = session.revealed
+      ? `<span class="qblank filled">${esc(part)}</span>`
+      : `<span class="qblank">？</span>`;
+    if (settings.kanji && typeof PHRASE_KANJI !== "undefined" && PHRASE_KANJI[c.id]) {
+      const charPos = c.kana.slice(0, idx).join("").length;
+      const hideRt = !session.revealed;
+      let pos = 0, replaced = false;
+      const parts = PHRASE_KANJI[c.id].map((seg) => {
+        if (seg.length > 1) {
+          pos += seg[1].length;
+          return `<ruby>${esc(seg[0])}<rt${hideRt ? ' class="qhide"' : ""}>${esc(seg[1])}</rt></ruby>`;
+        }
+        const txt = seg[0], start = pos;
+        pos += txt.length;
+        if (!replaced && charPos >= start && charPos < pos) {
+          const rel = charPos - start;
+          replaced = true;
+          return esc(txt.slice(0, rel)) + blank + esc(txt.slice(rel + part.length));
+        }
+        return esc(txt);
+      });
+      if (replaced) return parts.join("");
+    }
+    return c.kana.map((k, i) => (i === idx ? blank : esc(k))).join("");
+  }
 
   function faceHTML(c, face) {
     /* Cloze: show the phrase with [ ？ ] for the particle and the meaning
        up front; reveal fills in the particle and shows the romaji. */
     if (clozing() && !session.intro) {
       const [idx, part] = clozeOf(c);
-      const sent = c.kana.map((k, i) =>
-        (i === idx
-          ? (session.revealed ? `<span class="qblank filled">${esc(part)}</span>` : `<span class="qblank">？</span>`)
-          : esc(k))
-      ).join("");
-      return kanaBlock(sent, false, false)
+      return kanaBlock(clozeSentenceHTML(c, idx, part), false, false)
         + meanBlock(esc(clozeGloss(c.mean)), false)
         + romBlock(esc(spokenRom(c)), true);
     }
@@ -145,8 +221,11 @@ const Quiz = (() => {
     const listen = listening() || hearing();
     const hideQ = listen || face !== "jp";
     const hideA = listen || face === "jp";
-    if (c.type === "char")
-      return kanaBlock(esc(c.char), true, hideQ) + romBlock(esc(c.rom), hideA);
+    if (c.type === "char") {
+      const cp = matching() && session.revealed && !session.intro ? counterpart(c) : "";
+      const glyph = cp ? `${esc(c.char)} ↔ ${esc(cp)}` : esc(c.char);
+      return kanaBlock(glyph, true, hideQ) + romBlock(esc(c.rom), hideA);
+    }
     if (c.type === "custom")
       return kanaBlock(esc(c.front), c.front.length <= 4, hideQ)
         + (c.reading && c.reading !== c.front ? romBlock(esc(c.reading), hideA) : "")
@@ -159,21 +238,62 @@ const Quiz = (() => {
         + romBlock(esc(c.rom), true);
     }
     const jpText = (settings.kanji && renderPhraseRuby(c.id, hideA)) || esc(c.kana.join(""));
+    const meanTxt = !session.revealed && face !== "jp" ? clozeGloss(c.mean) : c.mean;
     return kanaBlock(jpText, false, hideQ)
-      + meanBlock(esc(c.mean), hideA)
+      + meanBlock(esc(meanTxt), hideA)
       + romBlock(esc(spokenRom(c)), true);
+  }
+
+  function noteBoxHTML(c) {
+    const note = cardNote(c.id);
+    const lapses = Srs.record(c.id)?.l || 0;
+    return `<div class="qnote-wrap">${note ? `<p class="qnote">Note: ${esc(note)}</p>` : ""}
+      <button type="button" class="linkbtn qnote-btn" id="qnote-btn" aria-expanded="false" aria-controls="qnote-edit">${note ? "✎ Edit note" : lapses >= 3 ? `＋ Add a personal hook (missed ×${lapses})` : "＋ Add note"}</button>
+      <div class="qnote-edit" id="qnote-edit" hidden><input id="qnote-in" maxlength="160" placeholder="Your memory hook…" aria-label="Personal memory note" value="${esc(note)}"><button type="button" class="minibtn" id="qnote-save">Save</button></div></div>`;
+  }
+
+  function wireNoteBox(c) {
+    const nb = $("qnote-btn"), ne = $("qnote-edit"), ni = $("qnote-in"), ns = $("qnote-save");
+    if (!nb || !ne || !ni || !ns) return;
+    let noteCompEnd = 0;
+    nb.onclick = () => {
+      ne.hidden = !ne.hidden;
+      nb.setAttribute("aria-expanded", String(!ne.hidden));
+      if (!ne.hidden) ni.focus();
+    };
+    const commitNote = () => {
+      saveCardNote(c.id, ni.value);
+      const wrap = document.querySelector("#qarea .qnote-wrap");
+      if (wrap) {
+        wrap.outerHTML = noteBoxHTML(c);
+        wireNoteBox(c);
+      }
+      $("qnote-btn")?.focus();
+    };
+    ns.onclick = commitNote;
+    ni.addEventListener("compositionend", () => { noteCompEnd = performance.now(); });
+    ni.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.isComposing && e.keyCode !== 229 && performance.now() - noteCompEnd >= 100) {
+        e.preventDefault();
+        commitNote();
+      }
+      if (e.key === "Escape") { ne.hidden = true; nb.setAttribute("aria-expanded", "false"); nb.focus(); }
+    });
   }
 
   function controlsHTML() {
     if (!session.revealed) {
       const replay = listening() || hearing()
         ? `<div class="qbtns"><button class="qb ghost" id="bReplay">🔊 play again</button></div>` : "";
-      if (matching() || hearing() || clozing())
-        return `${replay}<div class="qchoices">${session.choices.map((g, i) =>
+      if (matching() || hearing() || clozing()) {
+        const fontCls = session.font ? ` font-${session.font}` : "";
+        return `${replay}<div class="qchoices${fontCls}">${session.choices.map((g, i) =>
           `<button type="button" class="qc" lang="ja" data-match="${esc(g)}">${esc(g)}<kbd>${i + 1}</kbd></button>`).join("")}</div>`;
+      }
       /* personalized cards have no fixed romaji — flip-grade them */
       return typedApplies() && !session.current.custom
-        ? `${replay}<div class="qbtns"><input id="qtype" autocomplete="off" autocapitalize="off" spellcheck="false"
+        ? `${replay}<div class="qbtns"><input id="qtype" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"
+             aria-label="${listening() ? "Type what you hear" : "Type the romaji or kana"}"
              placeholder="${listening() ? "type what you hear" : "type the romaji, enter to check"}"></div>
            <div class="qbtns"><button class="qb ghost" id="bShow">Give up — show it</button></div>`
         : `${replay}<div class="qbtns"><button class="qb" id="bShow">Show answer</button></div>`;
@@ -186,37 +306,55 @@ const Quiz = (() => {
       ? `<p class="verdict ${v.ok ? "ok" : "no"}">${v.ok ? "Correct" : "Not quite"} — ${glyph ? `<span lang="ja">${esc(glyph)}</span> ` : ""}${matching() || cl ? "" : esc(answerRom(c))}${v.ok ? "" : ` (you answered: ${esc(v.got)})`}</p>`
       : "";
     const hint = cl ? `<p class="qmnem">${esc(cl[2])}</p>` : "";
-    const m = mnemOf(c);
+    const m = matching() ? mnemOf(c, counterpart(c)) : mnemOf(c);
     const mnem = m ? `<p class="qmnem">${m}</p>` : "";
-    const note = cardNote(c.id);
-    const lapses = Srs.record(c.id)?.l || 0;
-    const noteBox = `<div class="qnote-wrap">${note ? `<p class="qnote">Note: ${esc(note)}</p>` : ""}
-      <button type="button" class="linkbtn qnote-btn" id="qnote-btn" aria-expanded="false">${note ? "✎ Edit note" : lapses >= 3 ? `＋ Add a personal hook (missed ×${lapses})` : "＋ Add note"}</button>
-      <div class="qnote-edit" id="qnote-edit" hidden><input id="qnote-in" maxlength="160" placeholder="Your memory hook…" aria-label="Personal memory note" value="${esc(note)}"><button type="button" class="minibtn" id="qnote-save">Save</button></div></div>`;
+    const noteBox = noteBoxHTML(c);
     const four = settings.fourGrade && !S.sprinting();
     const btns = four
       ? `<div class="qbtns qbtns-4">
-          <button class="qb again" id="bAgain">Again <small>${ivLabel(S.previewInterval(c, 1))}</small> <kbd>1</kbd></button>
-          <button class="qb ghost" id="bHard">Hard <small>${ivLabel(S.previewInterval(c, 2))}</small> <kbd>2</kbd></button>
-          <button class="qb" id="bGood">Good <small>${ivLabel(S.previewInterval(c, 3))}</small> <kbd>3</kbd></button>
-          <button class="qb ghost" id="bEasy">Easy <small>${ivLabel(S.previewInterval(c, 4))}</small> <kbd>4</kbd></button></div>`
+          <button class="qb again" id="bAgain">Again${ivTag(c, 1)} <kbd>1</kbd></button>
+          <button class="qb ghost" id="bHard">Hard${ivTag(c, 2)} <kbd>2</kbd></button>
+          <button class="qb" id="bGood">Good${ivTag(c, 3)} <kbd>3</kbd></button>
+          <button class="qb ghost" id="bEasy">Easy${ivTag(c, 4)} <kbd>4</kbd></button></div>`
       : `<div class="qbtns">
-          <button class="qb again" id="bAgain">Again <kbd>1</kbd></button>
-          <button class="qb" id="bGood">Got it <kbd>2</kbd></button></div>`;
+          <button class="qb again" id="bAgain">Again${ivTag(c, 1)} <kbd>1</kbd></button>
+          <button class="qb" id="bGood">Got it${ivTag(c, 3)} <kbd>2</kbd></button></div>`;
     return `${verdict}${hint}${mnem}${noteBox}${btns}`;
+  }
+
+  function modeNoteHTML() {
+    if (S.sprinting() || session.force) return "";
+    const cards = S.deckCards();
+    if (!cards.length) return "";
+    if (settings.mode === "cloze" && !cards.some((x) => clozeOf(x)))
+      return `<p class="qwarn qmode-note">This deck has no particle-cloze phrases — showing regular cards instead.</p>`;
+    if (settings.mode === "match" && !cards.some((x) => x.type === "char" && counterpart(x)))
+      return `<p class="qwarn qmode-note">This deck has no hiragana ↔ katakana pairs — showing regular cards instead.</p>`;
+    return "";
   }
 
   function render({ quiet = false } = {}) {
     stats();
+    const prevInput = quiet ? $("qtype") : null;
+    const savedVal = prevInput ? prevInput.value : null;
+    const hadInputFocus = prevInput && document.activeElement === prevInput;
+
     const kbd = document.querySelector("#view-quiz .kbd");
     if (kbd) {
-      kbd.innerHTML = settings.fourGrade && !S.sprinting()
-        ? `<kbd>space</kbd>/<kbd>enter</kbd> reveal · check &nbsp; <kbd>1</kbd> again &nbsp; <kbd>2</kbd> hard &nbsp; <kbd>3</kbd> good &nbsp; <kbd>4</kbd> easy &nbsp; <kbd>s</kbd> speak &nbsp; <kbd>u</kbd> undo`
-        : `<kbd>space</kbd>/<kbd>enter</kbd> reveal · check &nbsp; <kbd>1</kbd> again &nbsp; <kbd>2</kbd> got it &nbsp; <kbd>s</kbd> speak &nbsp; <kbd>u</kbd> undo`;
+      const sp = S.sprinting();
+      const picking = !session.revealed && !session.intro && session.choices.length > 0;
+      const undoHint = sp ? "" : ` &nbsp; <kbd>u</kbd> undo`;
+      if (picking) {
+        kbd.innerHTML = `<kbd>1</kbd>–<kbd>4</kbd> pick &nbsp; <kbd>space</kbd> reveal &nbsp; <kbd>s</kbd> speak${undoHint}`;
+      } else if (settings.fourGrade && !sp) {
+        kbd.innerHTML = `<kbd>space</kbd>/<kbd>enter</kbd> reveal · check &nbsp; <kbd>1</kbd> again &nbsp; <kbd>2</kbd> hard &nbsp; <kbd>3</kbd> good &nbsp; <kbd>4</kbd> easy &nbsp; <kbd>s</kbd> speak${undoHint}`;
+      } else {
+        kbd.innerHTML = `<kbd>space</kbd>/<kbd>enter</kbd> reveal · check &nbsp; <kbd>1</kbd> again &nbsp; <kbd>2</kbd> got it &nbsp; <kbd>s</kbd> speak${undoHint}`;
+      }
     }
     const c = session.current;
     if (!c) return renderDone();
-    if (session.intro) return renderIntro(c);
+    if (session.intro) return renderIntro(c, quiet);
     const p = Srs.record(c.id);
     const levels = CONFIG.levels.length;
     const level = p
@@ -225,33 +363,50 @@ const Quiz = (() => {
       : `<span class="newtag">new</span>`;
     const fontTag = session.font && FONT_LABEL[session.font]
       ? `<span class="qfont-tag">${FONT_LABEL[session.font]}</span>` : "";
-    $("qarea").innerHTML = `<div class="qcard">
+    const drillLeft = session.queue.length + 1;
+    const drillBanner = session.practice && !S.sprinting()
+      ? `<div class="drill-banner"><span>Drilling ${drillLeft} card${drillLeft === 1 ? "" : "s"} · practice only</span><button type="button" class="minibtn" id="qexit-drill">Exit drill</button></div>`
+      : "";
+    $("qarea").innerHTML = `${drillBanner}${modeNoteHTML()}<div class="qcard">
       <span class="tag">${esc(c.deck)}${fontTag}</span>
       <span class="box">${level}</span>
       ${faceHTML(c, session.face)}${controlsHTML()}
     </div>`;
-    session.revealed ? wireRevealed(c, quiet) : wirePrompt(c);
+    if ($("qexit-drill")) $("qexit-drill").onclick = deal;
+    session.revealed ? wireRevealed(c, quiet) : wirePrompt(c, quiet);
+    if (savedVal !== null && $("qtype")) {
+      $("qtype").value = savedVal;
+      if (hadInputFocus) $("qtype").focus({ preventScroll: true });
+    }
     if (quiet) return;
     if (!session.revealed)
       announce(listening() ? "Listen, then type what you hear." : hearing() ? "Listen, then choose the kana you hear."
-        : clozing() ? `Choose the missing particle. ${clozeGloss(c.mean)}`
-        : session.face === "jp" ? cardJp(c) : cardGloss(c));
+        : clozing() ? `Choose the missing particle. ${esc(clozeGloss(c.mean))}`
+        : session.face === "jp" ? `<span lang="ja">${esc(cardJp(c))}</span>`
+        : esc(c.type === "phrase" ? clozeGloss(c.mean) : cardGloss(c)));
     else {
       const v = session.verdict;
-      announce((v ? (v.ok ? "Correct. " : "Not quite. ") : "") + `${cardJp(c)} — ${answerRom(c)}` + (c.mean ? `, ${c.mean}` : ""));
+      const cp = matching() ? counterpart(c) : "";
+      const jpHtml = cp
+        ? `<span lang="ja">${esc(cardJp(c))}</span> matches <span lang="ja">${esc(cp)}</span>`
+        : `<span lang="ja">${esc(cardJp(c))}</span>`;
+      announce((v ? (v.ok ? "Correct. " : "Not quite. ") : "") + `${jpHtml} — ${esc(answerRom(c))}` + (c.mean ? `, ${esc(c.mean)}` : ""));
     }
   }
 
   /* Learn, then test: a card you've never seen is laid out in full — glyph,
      reading, meaning, memory hook, audio — and comes back as a question a
      few cards later.                                                      */
-  function renderIntro(c) {
+  function renderIntro(c, quiet = false) {
     const m = mnemOf(c);
-    $("qarea").innerHTML = `<div class="qcard intro">
-      <span class="tag">${esc(c.deck)}</span>
+    const note = cardNote(c.id);
+    const fontTag = session.font && FONT_LABEL[session.font]
+      ? `<span class="qfont-tag">${FONT_LABEL[session.font]}</span>` : "";
+    $("qarea").innerHTML = `${modeNoteHTML()}<div class="qcard intro">
+      <span class="tag">${esc(c.deck)}${fontTag}</span>
       <span class="box"><span class="newtag">new</span></span>
       <p class="qlearn">New card — take it in. You'll be asked it in a moment.</p>
-      ${faceHTML(c, "jp")}${m ? `<p class="qmnem">${m}</p>` : ""}
+      ${faceHTML(c, "jp")}${m ? `<p class="qmnem">${m}</p>` : ""}${note ? `<p class="qnote">Note: ${esc(note)}</p>` : ""}
       <div class="qbtns">
         <button class="qb" id="bLearned">Got it — test me <kbd>space</kbd></button>
         <button class="qb ghost" id="bKnow">I already know this</button>
@@ -260,24 +415,31 @@ const Quiz = (() => {
     document.querySelectorAll("#qarea .qhide").forEach((e) => e.classList.remove("qhide"));
     $("bLearned").onclick = learned;
     $("bKnow").onclick = knowIt;
+    if (quiet) return;
+    focusInCard($("bLearned"));
     if (settings.speak) speak(c);
-    announce(`New card. ${cardJp(c)} — ${answerRom(c)}` + (c.mean ? `, ${c.mean}` : ""));
+    announce(`New card. <span lang="ja">${esc(cardJp(c))}</span> — ${esc(answerRom(c))}` + (c.mean ? `, ${esc(c.mean)}` : ""));
   }
 
   function renderDone() {
     const r = session.reviewed;
-    /* session summary: what was missed, with the memory hook re-shown */
+    /* session summary: what was missed, with the memory hook and personal note re-shown */
     const missed = S.missed();
     const summary = missed.length
       ? `<div class="qsummary"><h3>Missed this session</h3><ul>${missed.map((c) => {
-          const m = mnemOf(c);
-          return `<li><b lang="ja">${esc(cardJp(c))}</b> ${esc(answerRom(c))}${m ? ` — ${m}` : ""}</li>`;
+          const m = mnemOf(c), note = cardNote(c.id);
+          return `<li><b lang="ja">${esc(cardJp(c))}</b> ${esc(answerRom(c))}${m ? ` — ${m}` : ""}${note ? ` <span class="qsum-note">(${esc(note)})</span>` : ""}</li>`;
         }).join("")}</ul></div>`
       : "";
     /* unseen cards left once today's allowance is spent: offer a few more
        rather than sending the learner to the settings to raise a number    */
     const unseen = S.unseenCount();
     const more = Math.min(5, unseen);
+    const deckHasCards = S.deckCards().length > 0;
+    const now = Date.now();
+    const allDue = settings.deck !== "All decks"
+      ? CARDS.filter((c) => { const p = Srs.record(c.id); return p && p.d <= now; }).length
+      : 0;
     $("qarea").innerHTML = `<div class="qcard"><div class="qdone">
       <p><b>Nothing due.</b> ${r ? `You reviewed ${r} card${r > 1 ? "s" : ""} — nice.` : ""}</p>
       ${summary}
@@ -285,11 +447,14 @@ const Quiz = (() => {
         ? `Today's new cards are done, with ${unseen} still unseen in this deck. Come back later for reviews, or keep going.`
         : settings.deck === "Your mix-ups" ? "This deck fills as you slip up in pick-the-kana questions. Nothing is waiting in it yet."
         : "Come back later for reviews, or pick another deck."}</p>
-      <div class="qbtns">${more ? `<button class="qb" id="qmore">Learn ${more} more</button>` : ""}<button class="qb ghost" id="qrefill">Check again</button></div>
+      <div class="qbtns">${more ? `<button class="qb" id="qmore">Learn ${more} more</button>` : ""}${allDue ? `<button class="qb${more ? " ghost" : ""}" id="qalldue">Review ${allDue} due in All decks</button>` : ""}${deckHasCards ? `<button class="qb ghost" id="qpractice">Practice deck anyway</button>` : ""}<button class="qb ghost" id="qrefill">Check again</button></div>
     </div></div>`;
     announce("Nothing due.");
     $("qrefill").onclick = deal;
     if (more) $("qmore").onclick = () => { S.learnMore(more); show(); };
+    if (allDue) $("qalldue").onclick = () => { setDeck("All decks"); deal(); };
+    if (deckHasCards) $("qpractice").onclick = () => { if (typeof S.practiceDeck === "function" && S.practiceDeck()) show(); };
+    focusInCard($("qmore") || $("qalldue") || $("qpractice") || $("qrefill"));
   }
 
   function wireRevealed(c, quiet = false) {
@@ -298,68 +463,73 @@ const Quiz = (() => {
     if ($("bHard")) $("bHard").onclick = () => grade(2);
     $("bGood").onclick = () => grade(3);
     if ($("bEasy")) $("bEasy").onclick = () => grade(4);
-    const nb = $("qnote-btn"), ne = $("qnote-edit"), ni = $("qnote-in"), ns = $("qnote-save");
-    if (nb && ne && ni && ns) {
-      nb.onclick = () => {
-        ne.hidden = !ne.hidden;
-        nb.setAttribute("aria-expanded", String(!ne.hidden));
-        if (!ne.hidden) ni.focus();
-      };
-      const commitNote = () => {
-        saveCardNote(c.id, ni.value);
-        render({ quiet: true });
-        $("qnote-btn")?.focus();
-      };
-      ns.onclick = commitNote;
-      ni.addEventListener("keydown", (e) => {
-        if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); commitNote(); }
-        if (e.key === "Escape") { ne.hidden = true; nb.setAttribute("aria-expanded", "false"); nb.focus(); }
-      });
-    }
+    wireNoteBox(c);
     if (quiet) return;
-    /* focus the grade the verdict suggests — Enter then continues */
+    /* focus the grade the verdict suggests (or Good on flip) — Enter then continues */
     const v = session.verdict;
-    if (v) (v.ok ? $("bGood") : $("bAgain")).focus();
+    focusInCard(v ? (v.ok ? $("bGood") : $("bAgain")) : $("bGood"));
     if (settings.speak) speak(c);
   }
 
-  function wirePrompt(c) {
+  function wirePrompt(c, quiet = false) {
     document.querySelectorAll("[data-match]").forEach((b) =>
       b.addEventListener("click", () => { S.choose(b.dataset.match); render(); }));
-    const show = $("bShow");
-    if (show) show.onclick = () => reveal(null);
+    const showBtn = $("bShow");
+    if (showBtn) showBtn.onclick = () => reveal(null);
     const rep = $("bReplay");
-    if (rep) rep.onclick = () => speak(c);
-    if (listening() || hearing()) speak(c);
+    if (rep) rep.onclick = () => { rep.textContent = "🔊 play again"; speak(c); };
+    if (!quiet && (listening() || hearing())) speak(c);
     const input = $("qtype");
     if (input) {
-      input.focus();
+      let compEndAt = 0;
+      if (!quiet) input.focus({ preventScroll: true });
+      input.addEventListener("compositionend", () => { compEndAt = performance.now(); });
       input.addEventListener("keydown", (e) => {
+        if ((e.altKey && e.key.toLowerCase() === "s") || e.key === "F2") {
+          e.preventDefault();
+          speak(c, { slow: e.shiftKey });
+          return;
+        }
         /* Enter that confirms an IME conversion is not "submit" */
-        if (e.key !== "Enter" || e.isComposing || e.keyCode === 229) return;
-        /* reveal moves focus to a grade button; unprevented, this same
-           keystroke would go on to press it before the verdict is read  */
+        if (e.key !== "Enter" || e.isComposing || e.keyCode === 229 || performance.now() - compEndAt < 100) return;
         e.preventDefault();
         e.stopPropagation();
-        reveal({ ok: checkTyped(input.value, c), got: input.value.trim() || "—" });
+        if (!input.value.trim()) return;
+        reveal({ ok: checkTyped(input.value, c, { listen: listening() }), got: input.value.trim() });
       });
+    } else if (!quiet) {
+      focusInCard(showBtn || $("qarea")?.querySelector(".qc"));
     }
   }
+
+  const updateOptsBadge = () => {
+    const n = (settings.dir !== "jp" ? 1 : 0)
+      + (settings.newn !== 10 ? 1 : 0)
+      + (settings.speak === false ? 1 : 0)
+      + (settings.learn === false ? 1 : 0)
+      + (settings.fonts ? 1 : 0)
+      + (settings.kanji ? 1 : 0)
+      + (settings.fourGrade ? 1 : 0)
+      + (Prefs.randVoice() || Prefs.voice() === "m" ? 1 : 0)
+      + (Prefs.slow() ? 1 : 0);
+    const btn = $("qopts-btn");
+    if (btn) btn.innerHTML = n ? `Options <span class="opt-cnt">${n}</span>` : "Options";
+  };
 
   /* ---- wiring ---- */
   function wire() {
     const deckSel = $("qdeck");
     const fillDecks = () => {
-    const deckGroups = [
-      ["Everything", COMPOSITE_DECKS.filter((d) => d !== "Look-alikes" && d !== "Your mix-ups")],
-      ["Characters", ["Hiragana", "Katakana", "Hiragana combos", "Katakana combos", "Look-alikes", "Your mix-ups"]],
-      ["Phrases & words", DATA.map((d) => d[0])],
-      ["Kanji", ["Survival kanji"]],
-      ...(Custom.decks.length ? [["My decks", Custom.decks.map((d) => d.name)]] : []),
-    ];
-    deckSel.innerHTML = deckGroups.map(([label, items]) =>
-      `<optgroup label="${esc(label)}">${items.map((d) => `<option>${esc(d)}</option>`).join("")}</optgroup>`).join("");
-    deckSel.value = settings.deck;
+      const deckGroups = [
+        ["Everything", COMPOSITE_DECKS.filter((d) => d !== "Look-alikes" && d !== "Your mix-ups")],
+        ["Characters", ["Hiragana", "Katakana", "Hiragana combos", "Katakana combos", "Look-alikes", "Your mix-ups"]],
+        ["Phrases & words", DATA.map((d) => d[0])],
+        ["Kanji", ["Survival kanji"]],
+        ...(Custom.decks.length ? [["My decks", Custom.decks.map((d) => d.name)]] : []),
+      ];
+      deckSel.innerHTML = deckGroups.map(([label, items]) =>
+        `<optgroup label="${esc(label)}">${items.map((d) => `<option>${esc(d)}</option>`).join("")}</optgroup>`).join("");
+      deckSel.value = settings.deck;
     };
     fillDecks();
     $("qdir").value = settings.dir;
@@ -377,32 +547,43 @@ const Quiz = (() => {
       $("qopts-btn").setAttribute("aria-expanded", String(open));
     });
 
-    /* mid-sprint, a settings change deals a fresh sprint card instead of
-       dropping back into the review queue                                  */
-    const saveSettings = () => S.saveSettings({
-      deck: $("qdeck").value, dir: $("qdir").value, mode: $("qmode").value,
-      newn: Math.min(50, Math.max(0, +$("qnewn").value || 0)), speak: $("qspeak").checked, learn: $("qlearn").checked,
-      fonts: $("qfonts").checked, kanji: $("qkanji").checked, fourGrade: $("q4grade").checked,
-    });
+    const saveSettings = () => {
+      const newn = Math.min(50, Math.max(0, Math.round(+$("qnewn").value || 0)));
+      $("qnewn").value = newn;
+      S.saveSettings({
+        deck: $("qdeck").value, dir: $("qdir").value, mode: $("qmode").value,
+        newn, speak: $("qspeak").checked, learn: $("qlearn").checked,
+        fonts: $("qfonts").checked, kanji: $("qkanji").checked, fourGrade: $("q4grade").checked,
+      });
+      updateOptsBadge();
+    };
     const onChange = {
       qdeck: () => {
-        if (!S.sprinting()) { S.setDeck($("qdeck").value); return deal(); }
-        if (!S.sprintCards().length) return stopSprint(false);
-        S.nextSprintCard();
-        render();
+        if (S.sprinting()) stopSprint(false, false);
+        S.setDeck($("qdeck").value);
+        deal();
       },
       qdir: () => { if (!S.sprinting()) S.repick(); render(); },
       qmode: () => { S.repick(); render(); },
       qnewn: () => {
-        if (S.sprinting()) return;
+        if (S.sprinting() || session.practice) return;
+        const now = Date.now();
+        const requeued = session.queue.filter((c) => {
+          const p = Srs.record(c.id);
+          return p && p.d > now && p.b === 0;
+        });
         S.buildQueue(session.current);
+        requeued.forEach((c) => {
+          if (!session.queue.includes(c))
+            session.queue.splice(Math.min(CONFIG.requeueGap, session.queue.length), 0, c);
+        });
         if (session.current) stats(); else { S.next(); show(); }
       },
       qspeak: () => {},
       qlearn: () => {}, /* takes effect from the next new card */
-      qfonts: () => { S.repickFont(); render(); },
-      qkanji: () => { render(); },
-      q4grade: () => { render(); },
+      qfonts: () => { S.repickFont(); render({ quiet: true }); },
+      qkanji: () => { render({ quiet: true }); },
+      q4grade: () => { render({ quiet: true }); },
     };
     Object.entries(onChange).forEach(([id, fn]) =>
       on(id, "change", () => { saveSettings(); fn(); }));
@@ -417,21 +598,29 @@ const Quiz = (() => {
     const keyboardFocused = (t) => tabbed && /^(BUTTON|A|SUMMARY)$/.test(t.tagName);
     document.addEventListener("keydown", (e) => {
       if (!document.body.classList.contains("mode-quiz")) return;
+      if (document.querySelector(".deckmenu")) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
-      /* typing anywhere — answer box, deck name, the CSV textarea — is
-         never a shortcut                                                   */
+      /* typing anywhere — answer box, deck name, the CSV textarea — or
+         operating disclosures/options is never a card shortcut              */
       const t = e.target;
-      if (t.isContentEditable || /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)) return;
+      if (t.isContentEditable || /^(INPUT|SELECT|TEXTAREA|SUMMARY)$/.test(t.tagName)) return;
+      if (t.closest?.(".panel, .qopts") || t.id === "qopts-btn") return;
+      const k = e.key.toLowerCase();
       if (e.key === " " || e.key === "Enter") {
         if (keyboardFocused(t)) return;
         if (!session.revealed && session.current) { e.preventDefault(); session.intro ? learned() : reveal(null); }
-      } else if (/^[1-4]$/.test(e.key) && !session.revealed && !session.intro && session.choices[+e.key - 1]) { S.choose(session.choices[+e.key - 1]); render(); }
-      else if (e.key === "1" && session.revealed) grade(1);
-      else if (e.key === "2" && session.revealed) grade(settings.fourGrade && !S.sprinting() ? 2 : 3);
-      else if (e.key === "3" && session.revealed && settings.fourGrade && !S.sprinting()) grade(3);
-      else if (e.key === "4" && session.revealed && settings.fourGrade && !S.sprinting()) grade(4);
-      else if (e.key === "s" && session.current) speak(session.current);
-      else if (e.key === "u") undo();
+        else if (e.key === " " && session.revealed && !session.verdict) { e.preventDefault(); grade(3); }
+      } else if (/^[1-4]$/.test(k) && !session.revealed && !session.intro && session.choices[+k - 1]) {
+        e.preventDefault();
+        S.choose(session.choices[+k - 1]);
+        render();
+      }
+      else if (k === "1" && session.revealed) { e.preventDefault(); grade(1); }
+      else if (k === "2" && session.revealed) { e.preventDefault(); grade(settings.fourGrade && !S.sprinting() ? 2 : 3); }
+      else if (k === "3" && session.revealed && settings.fourGrade && !S.sprinting()) { e.preventDefault(); grade(3); }
+      else if (k === "4" && session.revealed && settings.fourGrade && !S.sprinting()) { e.preventDefault(); grade(4); }
+      else if (k === "s" && session.current) { e.preventDefault(); speak(session.current, { slow: e.shiftKey }); }
+      else if (k === "u") { e.preventDefault(); undo(); }
     });
 
     on("qundo", "click", undo);
@@ -439,13 +628,15 @@ const Quiz = (() => {
 
     /* voice + speed prefs are global (shared with the guide), not quiz settings */
     syncAudioChecks("qvoice", "qrand", "qslow");
-    on("qvoice", "change", () => Prefs.setVoice($("qvoice").checked ? "m" : "f"));
+    updateOptsBadge();
+    on("qvoice", "change", () => { Prefs.setVoice($("qvoice").checked ? "m" : "f"); updateOptsBadge(); });
     on("qrand", "change", () => {
       Prefs.setRandVoice($("qrand").checked);
       $("qvoice").disabled = Prefs.randVoice();
       QuizPanels.showSaved();
+      updateOptsBadge();
     });
-    on("qslow", "change", () => Prefs.setSlow($("qslow").checked));
+    on("qslow", "change", () => { clearSlowOverride(); Prefs.setSlow($("qslow").checked); updateOptsBadge(); });
 
     /* collect the card on screen into a deck of your own */
     on("qadd", "click", () => {
@@ -482,10 +673,14 @@ const Quiz = (() => {
     if (S.setDeck(name)) $("qdeck").value = name;
   }
   function setQuizMode(m) {
-    if (S.setMode(m)) $("qmode").value = m;
+    if (S.setMode(m)) {
+      $("qmode").value = m;
+      if (session.current) S.repick();
+    }
   }
   function syncPrefs() {
     syncAudioChecks("qvoice", "qrand", "qslow");
+    updateOptsBadge();
     QuizPanels.showSaved();
   }
 

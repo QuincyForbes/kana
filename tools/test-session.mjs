@@ -278,6 +278,117 @@ const cur = (S) => S.state.current && S.state.current.id;
   is(readableCard(ph), false, 'a miss on the first try does not count as learned');
   Srs.replace({ 'hg-は': { b: 1, d: far, s: 1, l: 0 }, 'hg-い': { b: 2, d: far, s: 1, l: 0 } });
   is(readableCard(ph), true, 'a phrase is readable once every character in it has been answered');
+
+  /* yoon kanji: 電車 (でんしゃ) requires hg-しゃ, not hg-し + hg-や */
+  const densha = CARDS.find((c) => c.id === 'k:電車');
+  Srs.replace({
+    'hg-で': { b: 1, d: far, s: 1, l: 0 }, 'hg-ん': { b: 1, d: far, s: 1, l: 0 },
+    'hg-し': { b: 1, d: far, s: 1, l: 0 }, 'hg-や': { b: 1, d: far, s: 1, l: 0 },
+  });
+  is(readableCard(densha), false, 'readableCard on yoon kanji 電車 rejects し+や without しゃ');
+  Srs.replace({
+    'hg-で': { b: 1, d: far, s: 1, l: 0 }, 'hg-ん': { b: 1, d: far, s: 1, l: 0 },
+    'hg-しゃ': { b: 1, d: far, s: 1, l: 0 },
+  });
+  is(readableCard(densha), true, 'readableCard on yoon kanji 電車 passes once hg-しゃ is learned');
+}
+
+/* ---- Look-alikes deck: true TRICKY confusables only ---- */
+{
+  const { QuizSession: S, TRICKY } = app({ deck: 'Look-alikes' });
+  const expected = new Set(TRICKY.flatMap((p) => p.g));
+  const got = new Set(S.deckCards().map((c) => c.char));
+  is([got.size, got.has('ソ'), got.has('そ')], [expected.size, true, false],
+     'Look-alikes contains only true TRICKY glyphs, not opposite-script non-confusables');
+}
+
+/* ---- match excludes EXTRA katakana; hear excludes homophones ---- */
+{
+  const { QuizSession: S, CARDS, EXTRA, Confuse } = app({ mode: 'match', learn: false });
+  const extraChars = new Set(EXTRA.map((e) => e[0]));
+  const sha = CARDS.find((c) => c.id === 'hg-しゃ');
+  let sawExtra = false;
+  for (let i = 0; i < 60; i++) {
+    S.state.current = sha; S.repick();
+    if (S.state.choices.some((ch) => extraChars.has(ch))) sawExtra = true;
+  }
+  is(sawExtra, false, 'match mode never offers EXTRA katakana distractors');
+
+  S.setMode('hear');
+  Confuse.note('じ', 'ぢ'); Confuse.note('ず', 'づ'); Confuse.note('お', 'を');
+  const romOf = new Map(CARDS.filter((c) => c.type === 'char').map((c) => [c.char, c.rom]));
+  let dupRom = false;
+  for (const id of ['hg-じ', 'hg-ぢ', 'hg-ず', 'hg-づ', 'hg-お', 'hg-を']) {
+    const card = CARDS.find((c) => c.id === id);
+    for (let i = 0; i < 30; i++) {
+      S.state.current = card; S.repick();
+      if (new Set(S.state.choices.map((ch) => romOf.get(ch))).size !== S.state.choices.length) dupRom = true;
+    }
+  }
+  is(dupRom, false, 'hear mode never offers two same-reading distractors');
+}
+
+/* ---- undo preserves practice, force, wasMissed, wasIntro ---- */
+{
+  const { QuizSession: S, CARDS, Srs } = app({ learn: true, newn: 4 });
+  S.resume();
+  /* wasIntro: knowIt() on intro card -> undo restores intro */
+  is(S.state.intro, true, 'starts on an intro card');
+  const introId = cur(S);
+  S.knowIt();
+  is([S.state.intro, !!Srs.record(introId)], [true, true], 'knowIt records card and moves on');
+  S.undo();
+  is([cur(S), S.state.intro, Srs.record(introId)], [introId, true, undefined], 'undo restores wasIntro and removes record');
+
+  /* wasMissed: miss then undo removes card from missed() */
+  const { QuizSession: S2 } = app({ learn: false, newn: 4 });
+  S2.resume();
+  const mId = cur(S2);
+  S2.grade(false);
+  is(S2.missed().map((c) => c.id), [mId], 'missed card appears in missed()');
+  S2.undo();
+  is(S2.missed(), [], 'undo removes wasMissed entry from missed()');
+
+  /* practice + force: grading the last drill card exits drill; undo restores practice + force */
+  const { QuizSession: S3, CARDS: C3 } = app({ learn: false, newn: 3 });
+  S3.drill([C3.find((c) => c.id === 'hg-あ')], { mode: 'match' });
+  S3.resume();
+  is([S3.state.practice, S3.state.force], [true, 'match'], 'drill starts with practice=true and force=match');
+  S3.grade(true);
+  is([S3.state.practice, S3.state.force], [false, null], 'finishing drill leaves practice mode');
+  S3.undo();
+  is([cur(S3), S3.state.practice, S3.state.force], ['hg-あ', true, 'match'], 'undo restores practice and force flags');
+}
+
+/* ---- relearning cards (b === 0 && iv === 0) stay in buildQueue() ---- */
+{
+  const seed = { [KEYS.progress]: { 'hg-あ': { b: 0, iv: 0, d: Date.now() + 120e3, s: 2, l: 1, st: 0.5, df: 6, lr: Date.now() } } };
+  const { QuizSession: S } = app({ newn: 0 }, seed);
+  S.buildQueue();
+  is([S.state.queue.some((c) => c.id === 'hg-あ'), S.stats().due], [true, 1],
+     'relearning card (b === 0, iv === 0, d > now) stays queued and counted as due');
+}
+
+/* ---- practiceDeck() ---- */
+{
+  const { QuizSession: S, Srs } = app({ deck: 'Hiragana', newn: 0 });
+  is(S.practiceDeck(5), true, 'practiceDeck starts an unscheduled drill');
+  is([S.state.practice, S.stats().left, !!S.state.current], [true, 5, true], 'practiceDeck queues requested limit');
+  S.grade(true);
+  is(Object.keys(Srs.all()).length, 0, 'practiceDeck hit does not introduce unseen cards');
+
+  const { QuizSession: Sempty } = app({ deck: 'Your mix-ups' });
+  is(Sempty.practiceDeck(5), false, 'practiceDeck returns false on an empty deck');
+}
+
+/* ---- Confuse.reload() picks up storage updates from another tab ---- */
+{
+  const storage = fakeStorage({});
+  const { Confuse } = loadApp({ storage });
+  is(Confuse.related('シ'), [], 'Confuse starts empty');
+  storage.setItem(KEYS.confuse, JSON.stringify({ 'シ': { 'ツ': 4 } }));
+  Confuse.reload();
+  is([Confuse.related('シ'), Confuse.pairs()], [['ツ'], [{ a: 'シ', b: 'ツ', n: 4 }]], 'Confuse.reload reads external storage changes');
 }
 
 done();

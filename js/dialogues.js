@@ -22,6 +22,7 @@ const DIALOGUES = [
       ["f", "Staff", "いらっしゃいませ", "irasshaimase", "Welcome!"],
       ["m", "You", "ひとりです", "hitori desu", "Table for one"],
       ["f", "Staff", "おまたせしました", "omatase shimashita", "Sorry to keep you waiting"],
+      ["m", "You", "いただきます", "itadakimasu", "Thank you for the meal (before eating)"],
       ["m", "You", "このラーメンはおいしいです", "kono raamen wa oishii desu", "This ramen is delicious"],
       ["m", "You", "ごちそうさまでした", "gochisousama deshita", "Thank you for the meal"],
     ],
@@ -34,9 +35,10 @@ const DIALOGUES = [
     lines: [
       ["m", "You", "すみません", "sumimasen", "Excuse me"],
       ["m", "You", "きっぷをかいたいです", "kippu o kaitai desu", "I'd like to buy a ticket"],
+      ["m", "You", "とうきょうまでおねがいします", "toukyou made onegaishimasu", "To Tokyo, please"],
       ["f", "Staff", "どうぞ", "douzo", "Here you go"],
       ["m", "You", "ありがとうございます", "arigatou gozaimasu", "Thank you"],
-      ["f", "Staff", "どういたしまして", "douitashimashite", "You're welcome"],
+      ["f", "Staff", "ありがとうございます", "arigatou gozaimasu", "Thank you very much"],
     ],
     q: "What did the traveller ask to do?",
     opts: ["Find a hotel", "Order coffee", "Buy a ticket"],
@@ -48,7 +50,7 @@ const DIALOGUES = [
       ["f", "Nanami", "はじめまして", "hajimemashite", "Nice to meet you"],
       ["m", "Keita", "カナダからきました", "kanada kara kimashita", "I'm from Canada"],
       ["m", "Keita", "にほんごをべんきょうしています", "nihongo o benkyou shite imasu", "I'm studying Japanese"],
-      ["f", "Nanami", "すごい", "sugoi", "Wow, awesome"],
+      ["f", "Nanami", "ほんとうですか", "hontou desu ka", "Really?"],
       ["m", "Keita", "よろしくおねがいします", "yoroshiku onegaishimasu", "Looking forward to getting to know you"],
     ],
     q: "Where is Keita from?",
@@ -69,15 +71,34 @@ const Dialogues = (() => {
     document.querySelectorAll(".dlg-line.speaking").forEach((el) => el.classList.remove("speaking"));
   }
 
-  function playLine(voice, text) {
+  function tryFile(url, myRun) {
     return new Promise((res) => {
-      const dir = voice === "m" ? "audio/ja-m/" : "audio/ja/";
-      const a = new Audio(dir + encodeURIComponent(text) + ".mp3");
+      if (myRun !== run) return res("stopped");
+      const a = new Audio(url);
       a.playbackRate = Prefs.slow() ? 0.75 : 1;
       curAudio = a;
-      a.onended = a.onpause = a.onerror = () => { if (curAudio === a) curAudio = null; res(); };
-      a.play().catch(() => { if (curAudio === a) curAudio = null; res(); });
+      let settled = false;
+      const finish = (status) => {
+        if (settled) return;
+        settled = true;
+        if (curAudio === a) curAudio = null;
+        res(status);
+      };
+      a.onended = () => finish("ok");
+      a.onpause = () => finish("stopped");
+      a.onerror = () => finish("err");
+      a.play().catch((err) => finish(err?.name === "NotAllowedError" ? "blocked" : "err"));
     });
+  }
+
+  async function playLine(voice, text, myRun) {
+    const dirs = voice === "m" ? ["audio/ja-m/", "audio/ja/"] : ["audio/ja/", "audio/ja-m/"];
+    const file = encodeURIComponent(text) + ".mp3";
+    for (const dir of dirs) {
+      const st = await tryFile(dir + file, myRun);
+      if (st === "ok" || st === "stopped" || st === "blocked" || myRun !== run) return;
+    }
+    if (myRun === run && typeof Speech !== "undefined") await Speech.say(text, false);
   }
 
   async function togglePlay(dlg, btn) {
@@ -95,11 +116,12 @@ const Dialogues = (() => {
     for (let i = 0; i < dlg.lines.length; i++) {
       if (myRun !== run) return;
       rows.forEach((r, idx) => r.classList.toggle("speaking", idx === i));
-      await playLine(dlg.lines[i][0], dlg.lines[i][2]);
+      await playLine(dlg.lines[i][0], dlg.lines[i][2], myRun);
       if (myRun !== run) return;
       await new Promise((r) => setTimeout(r, 420));
+      if (myRun !== run) return;
     }
-    stop();
+    if (myRun === run) stop();
   }
 
   function html() {
@@ -107,22 +129,29 @@ const Dialogues = (() => {
       <article class="dlg-card" data-dlg="${di}">
         <div class="dlg-head">
           <div><h3>${esc(d.title)}</h3><span class="dlg-jp" lang="ja">${esc(d.jp)}</span></div>
-          <button type="button" class="minibtn dlg-play" data-dlg-play="${di}">▶ Play dialogue</button>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">
+            <button type="button" class="minibtn dlg-hide" data-dlg-hide="${di}" aria-pressed="false">Hide lines</button>
+            <button type="button" class="minibtn dlg-play" data-dlg-play="${di}">▶ Play dialogue</button>
+          </div>
         </div>
-        <ol class="dlg-lines">${d.lines.map(([v, spk, jp, rom, en], li) => `
+        <ol class="dlg-lines">${d.lines.map(([v, spk, jp, rom, en], li) => {
+          const khtml = typeof renderPhraseRuby === "function" ? renderPhraseRuby("p:" + jp) : null;
+          return `
           <li class="dlg-line" data-dlg-line="${di}:${li}">
             <span class="dlg-spk ${v}">${esc(spk)}</span>
             <button type="button" class="dlg-body" data-dlg-say="${di}:${li}">
               <span class="dlg-txt" lang="ja">${esc(jp)}</span>
+              ${khtml ? `<span class="kline" lang="ja">${khtml}</span>` : ""}
               <span class="dlg-rom">${esc(rom)}</span>
               <span class="dlg-en">${esc(en)}</span>
             </button>
-          </li>`).join("")}
+          </li>`;
+        }).join("")}
         </ol>
         <div class="dlg-q">
           <p><b>Check:</b> ${esc(d.q)}</p>
           <div class="dlg-opts">${d.opts.map((o, oi) =>
-            `<button type="button" class="minibtn" data-dlg-ans="${di}:${oi}">${esc(o)}</button>`).join("")}
+            `<button type="button" class="minibtn" data-dlg-ans="${di}:${oi}" aria-pressed="false">${esc(o)}</button>`).join("")}
           </div>
           <p class="dlg-verdict" aria-live="polite"></p>
         </div>
@@ -131,6 +160,16 @@ const Dialogues = (() => {
 
   function wire() {
     document.addEventListener("click", (e) => {
+      const h = e.target.closest("[data-dlg-hide]");
+      if (h) {
+        const lines = h.closest(".dlg-card")?.querySelector(".dlg-lines");
+        if (!lines) return;
+        const hide = !lines.hidden;
+        lines.hidden = hide;
+        h.setAttribute("aria-pressed", String(hide));
+        h.textContent = hide ? "Show lines" : "Hide lines";
+        return;
+      }
       const p = e.target.closest("[data-dlg-play]");
       if (p) return togglePlay(DIALOGUES[+p.dataset.dlgPlay], p);
       const s = e.target.closest("[data-dlg-say]");
@@ -141,9 +180,12 @@ const Dialogues = (() => {
         stop();
         Player.stop();
         Speech.stop();
+        const myRun = run;
         const row = s.closest(".dlg-line");
         if (row) row.classList.add("speaking");
-        playLine(line[0], line[2]).then(() => row?.classList.remove("speaking"));
+        playLine(line[0], line[2], myRun).then(() => {
+          if (myRun === run) row?.classList.remove("speaking");
+        });
         return;
       }
       const a = e.target.closest("[data-dlg-ans]");
@@ -151,9 +193,22 @@ const Dialogues = (() => {
         const [di, oi] = a.dataset.dlgAns.split(":").map(Number);
         const d = DIALOGUES[di];
         if (!d) return;
-        const v = a.closest(".dlg-q").querySelector(".dlg-verdict");
+        const q = a.closest(".dlg-q");
+        q.querySelectorAll("[data-dlg-ans]").forEach((b) => {
+          b.classList.remove("ok", "no");
+          b.setAttribute("aria-pressed", "false");
+          b.style.borderColor = "";
+          b.style.color = "";
+        });
         const ok = oi === d.ans;
-        v.innerHTML = ok ? `<span class="ok">正解 — that's right.</span>` : `<span class="no">Not quite — listen again or check the lines above.</span>`;
+        a.classList.add(ok ? "ok" : "no");
+        a.setAttribute("aria-pressed", "true");
+        a.style.borderColor = ok ? "var(--rule)" : "var(--shu)";
+        a.style.color = ok ? "var(--rule)" : "var(--shu)";
+        const v = q.querySelector(".dlg-verdict");
+        v.innerHTML = ok
+          ? `<span class="ok"><span lang="ja">正解</span> — that's right.</span>`
+          : `<span class="no">Not quite — listen again or check the lines above.</span>`;
       }
     });
   }

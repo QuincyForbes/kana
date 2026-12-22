@@ -42,9 +42,9 @@ const WORDS = {
   yo: [["よる","yoru","night"],["よこ","yoko","side"]],
   ra: [["らいねん","rainen","next year"],["らく","raku","easy, comfortable"]],
   ri: [["りんご","ringo","apple"],["りす","risu","squirrel"]],
-  ru: [["るす","rusu","away from home"],["はる","haru","spring — る mid-word"]],
+  ru: [["るす","rusu","away from home"],["はる","haru","spring"]],
   re: [["れきし","rekishi","history"],["れい","rei","zero"]],
-  ro: [["ろく","roku","six"],["いろ","iro","colour — ろ at the end"]],
+  ro: [["ろく","roku","six"],["いろ","iro","colour"]],
   wa: [["わたし","watashi","I, me"],["わに","wani","crocodile"]],
   n:  [["みかん","mikan","mandarin"],["うどん","udon","udon noodles"]],
 };
@@ -52,7 +52,7 @@ const WORDS = {
 /* Minimal pairs for the guide's "hear the difference" drill — length is
    the only difference: [[kana, romaji, meaning], [kana, romaji, meaning]] */
 const PAIRS = [
-  [['きて','kite','come'],['きって','kitte','stamp']],
+  [['きて','kite','come! (te-form)'],['きって','kitte','stamp']],
   [['おばさん','obasan','aunt'],['おばあさん','obaasan','grandmother']],
   [['おじさん','ojisan','uncle'],['おじいさん','ojiisan','grandfather']],
   [['ここ','koko','here'],['こうこう','koukou','high school']],

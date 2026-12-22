@@ -5,7 +5,7 @@
 /* ----------------------------- DOM helpers ------------------------------ */
 const $ = (id) => document.getElementById(id);
 const esc = (s) =>
-  String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const on = (id, ev, fn) => $(id).addEventListener(ev, fn);
 const download = (name, text, type) => {
   const a = document.createElement("a");
@@ -43,58 +43,122 @@ const syncAudioChecks = (voiceId, randId, slowId) => {
 /* play the clip for `text` from the first voice dir that has it; resolves
    to the playing Audio, "blocked" when autoplay is disallowed, or null when
    neither file plays                                                        */
-function playClip(text) {
+/* Reuse one gesture-unlocked <audio> element so iOS Safari allows sequential
+   playback (play-all, shadowing loops) without re-prompting for a gesture. */
+let sharedAudio = null;
+let audioOwner = 0;
+function playClip(text, isStale = () => false, owner = 0) {
   const from = (dir) => {
-    const a = new Audio(dir + encodeURIComponent(text) + ".mp3");
+    if (isStale()) return Promise.resolve(null);
+    if (!sharedAudio) sharedAudio = new Audio();
+    const a = sharedAudio;
+    audioOwner = owner;
+    a.onended = a.onpause = a.onerror = null;
+    a.pause();
+    a.src = dir + encodeURIComponent(text) + ".mp3";
     a.playbackRate = Prefs.slow() ? 0.75 : 1;
+    a.preservesPitch = true;
+    if ("webkitPreservesPitch" in a) a.webkitPreservesPitch = true;
     return a.play().then(() => a);
   };
   const [pref, alt] = Prefs.voiceDirs(true);
   return from(pref)
-    .catch((err) => (err?.name === "NotAllowedError" ? "blocked" : from(alt)))
+    .catch((err) => {
+      if (err?.name === "NotAllowedError") return "blocked";
+      if (isStale()) return null;
+      return from(alt);
+    })
     .catch((err) => (err?.name === "NotAllowedError" ? "blocked" : null));
 }
 const Speech = (() => {
   const supported = "speechSynthesis" in window;
-  let voice = null;
+  let jaVoices = [];
   const pick = () => {
-    const ja = speechSynthesis.getVoices().filter((v) => v.lang?.startsWith("ja"));
-    voice = ja.find((v) => /Nanami|Kyoko|Google 日本語|Otoya/i.test(v.name)) || ja[0] || null;
+    jaVoices = speechSynthesis.getVoices().filter((v) => v.lang?.startsWith("ja"));
+  };
+  const selectVoice = () => {
+    if (!jaVoices.length) pick();
+    const male = Prefs.voice() === "m";
+    const want = male
+      ? /Keita|Otoya|Ichiro|Hattori|Male/i
+      : /Nanami|Kyoko|Haruka|Sayaka|Google 日本語|Female/i;
+    return jaVoices.find((v) => want.test(v.name)) || jaVoices[0] || null;
   };
   if (supported) { pick(); speechSynthesis.onvoiceschanged = pick; }
-  let playing = null, turn = 0;
-  const tts = (text) => new Promise((res) => {
-    if (!supported) return res();
+  let playing = null, turn = 0, curUtt = null, uttTimer = 0, finish = null;
+  const tts = (text, mine) => new Promise((res) => {
+    if (!supported || mine !== turn) return res();
+    let settled = false;
+    const done = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(uttTimer);
+      uttTimer = 0;
+      if (curUtt === u) curUtt = null;
+      if (finish === done) finish = null;
+      res();
+    };
+    let u = null;
     try {
       speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(text);
+      u = new SpeechSynthesisUtterance(text);
       u.lang = "ja-JP";
-      if (voice) u.voice = voice;
+      const v = selectVoice();
+      if (v) u.voice = v;
       u.rate = Prefs.slow() ? 0.6 : 0.85;
-      u.onend = u.onerror = res;
+      /* keep a strong reference so Chrome doesn't GC the utterance mid-speech */
+      curUtt = u;
+      finish = done;
+      u.onend = u.onerror = done;
+      uttTimer = setTimeout(done, Math.max(4000, text.length * 450));
       speechSynthesis.speak(u);
-    } catch { res(); }
+    } catch { done(); }
   });
   function stop() {
     turn++;
-    try { playing?.pause(); } catch {}
-    playing = null;
+    clearTimeout(uttTimer);
+    uttTimer = 0;
+    curUtt = null;
+    if (playing) {
+      playing.onended = playing.onpause = playing.onerror = null;
+      try { playing.pause(); } catch {}
+      playing = null;
+    } else if (sharedAudio) {
+      try { sharedAudio.pause(); } catch {}
+    }
     try { if (supported) speechSynthesis.cancel(); } catch {}
+    if (finish) { const fn = finish; finish = null; fn(); }
   }
   /* speak one text, cutting off whatever was playing. clip: false goes
-     straight to browser TTS (text no recorded clip exists for). The promise
-     settles when it finishes or is cut off — a paused clip never fires
-     "ended", so "pause" resolves it too.                                   */
+     straight to browser TTS (text no recorded clip exists for). Resolves to
+     "blocked" if autoplay was disallowed, or undefined once finished/stopped. */
   function say(text, clip = true) {
     if (!text) return Promise.resolve();
     stop();
     const mine = turn;
-    return (clip ? playClip(text) : Promise.resolve(null)).then((a) => {
-      if (a === "blocked") return;
-      if (mine !== turn) { try { a?.pause(); } catch {} return; }
-      if (!a) return tts(text);
+    return (clip ? playClip(text, () => mine !== turn, mine) : Promise.resolve(null)).then((a) => {
+      if (a === "blocked") return "blocked";
+      if (mine !== turn) {
+        if (a && audioOwner === mine) { try { a.pause(); } catch {} }
+        return;
+      }
+      if (!a) return tts(text, mine);
       playing = a;
-      return new Promise((res) => { a.onended = a.onpause = a.onerror = res; });
+      return new Promise((res) => {
+        let settled = false;
+        const done = () => {
+          if (settled) return;
+          settled = true;
+          if (playing === a) {
+            a.onended = a.onpause = a.onerror = null;
+            playing = null;
+          }
+          if (finish === done) finish = null;
+          res();
+        };
+        finish = done;
+        a.onended = a.onpause = a.onerror = done;
+      });
     });
   }
   return { say, stop };
@@ -108,7 +172,12 @@ const Player = {
   stop() {
     this.run++;
     Speech.stop();
-    if (this.btn) { this.btn.classList.remove("on"); this.btn.textContent = "▶"; }
+    if (this.btn) {
+      this.btn.classList.remove("on");
+      this.btn.textContent = "▶";
+      this.btn.setAttribute("aria-label", "Play section");
+      this.btn.setAttribute("title", "Play the whole section");
+    }
     this.btn = null;
   },
   /* items: [text, hasClip] pairs */
@@ -120,9 +189,12 @@ const Player = {
     this.btn = btn;
     btn.classList.add("on");
     btn.textContent = "■";
+    btn.setAttribute("aria-label", "Stop playing section");
+    btn.setAttribute("title", "Stop playing");
     for (const [text, clip] of items) {
-      await Speech.say(text, clip);
+      const res = await Speech.say(text, clip);
       if (run !== this.run) return;
+      if (res === "blocked") break;
       await new Promise((r) => setTimeout(r, 500));
       if (run !== this.run) return;
     }

@@ -1,5 +1,7 @@
 # Roadmap — feature upgrades & improvements
 
+> **Archived log (Oct 2026):** All items below were completed during the Aug–Oct 2026 buildout. For current architecture, files, and features, see [README.md](README.md).
+
 A deep review of the app as of 2026-08-13, ordered by how much each item would help a learner. ~~Struck~~ and ✅ items are done — as of 2026-10-05 that is all of them.
 
 ## 🔴 Fix soon (correctness / public-facing)
@@ -11,7 +13,7 @@ A deep review of the app as of 2026-08-13, ordered by how much each item would h
 
 ## 🟠 High-impact learning features
 
-5. ✅ **Stroke order.** The study plan tells people to hand-write kana but the app can't show how. KanjiVG has free stroke data for all kana — render numbered stroke diagrams (or animated SVG) in the guide's detail pane and the mnemonic sheet.
+5. ✅ **Stroke order.** The study plan tells people to hand-write kana but the app can't show how. KanjiVG has free stroke data for all kana — render numbered stroke diagrams (or animated SVG) in the guide's detail pane. *(done for all 92 base hiragana and katakana characters in the guide's detail pane)*
 6. ✅ **Tracing practice.** A canvas with the kana as a faint template to trace over on touch screens — no recognition needed to be useful, though comparing against stroke data is a stretch goal.
 7. ✅ **Listening drill in the trainer.** The guide has "Hear it" mode; the quiz should too: play the clip, type the romaji, no glyph shown. It's a different memory pathway and the audio already exists.
 8. ✅ **Targeted look-alike drills.** The tricky pairs (シ/ツ, ン/ソ, ぬ/め…) are documented but never drilled. A dedicated mode showing one of a confusable pair — "which is this?" — driven by the user's own miss history.
@@ -62,8 +64,8 @@ A deep review of the app as of 2026-08-13, ordered by how much each item would h
 41. ✅ **Stable card ids.** Phrase, kanji and custom-deck ids are built from content (`p:こんにちは`, `k:出口`, `c:Deck:front`), so editing the data files can't shift progress onto other cards. Old positional ids migrate on load/import via `js/legacy-ids.js`.
 42. ✅ **Practice is not review.** The 60s sprint and "drill these now" grade through `practiceRecord`: no early promotion, unseen cards stay unseen.
 43. ✅ **Light/dark toggle + one site header** on every page (`js/theme.js`, `css/site.css`, `js/site.js`).
-44. ✅ **Browser smoke test in CI.** The node tests only reach pure helpers. One Playwright run — load each page, grade a card, undo, export → import, assert no console errors — would cover the stateful quiz flow where the 2026-10 bugs lived. *(`tools/smoke.mjs`, 23 checks; it found two more bugs on its first run)*
-45. ✅ **Split `js/trainer.js`** (cards, romaji, quiz session, views) so the session logic is testable without a DOM and without slicing the file by string markers. *(eight plain scripts — not ES modules, so nothing about how the pages load changed; `tools/test-session.mjs` drives the engine in node)*
+44. ✅ **Browser smoke test in CI.** The node tests only reach pure helpers. One Playwright run — load each page, grade a card, undo, export → import, assert no console errors — would cover the stateful quiz flow where the 2026-10 bugs lived. *(`tools/smoke.mjs`, 40 checks; it found two more bugs on its first run)*
+45. ✅ **Split `js/trainer.js`** (cards, romaji, quiz session, views) so the session logic is testable without a DOM and without slicing the file by string markers. *(ten plain `trainer*.js` engine/view scripts plus data and feature modules — not ES modules, so nothing about how the pages load changed; `tools/test-session.mjs` drives the engine in node)*
 46. ✅ **One storage module.** `js/store.js` holds the key registry, a safe wrapper and the shared audio prefs; every page goes through it (only `js/theme.js` reads its key directly, because it runs first).
 47. ✅ **Finish the mnemonic shape overlays** — all 46 sounds, both scripts, drawn over the stroke data so they line up in any font. *(a first pass: each reads as its mnemonic, but they are sketches and worth an artist's eye)*
 48. ✅ **Learn, then test.** New cards are introduced in full before they are asked, and a first hit after an introduction returns the next day rather than in four.

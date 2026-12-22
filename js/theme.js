@@ -21,11 +21,20 @@
   apply();
   if (mq) { if (mq.addEventListener) mq.addEventListener('change', apply); else if (mq.addListener) mq.addListener(apply); }
   /* a toggle in another tab applies here too */
-  window.addEventListener('storage', function (e) { if (e.key === KEY) apply(); });
+  window.addEventListener('storage', function (e) { if (e.key === KEY || e.key === null) apply(); });
 
   window.KanaTheme = {
     get: current,
-    set: function (t) { try { localStorage.setItem(KEY, t); } catch (e) {} apply(); },
+    set: function (t) {
+      if (t == null) {
+        try { localStorage.removeItem(KEY); } catch (e) {}
+      } else if (t === 'light' || t === 'dark') {
+        try { localStorage.setItem(KEY, t); } catch (e) {}
+      } else {
+        return;
+      }
+      apply();
+    },
     toggle: function () { this.set(current() === 'dark' ? 'light' : 'dark'); },
     onChange: function (fn) { listeners.push(fn); },
   };

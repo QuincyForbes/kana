@@ -2,27 +2,30 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>かな — hiragana &amp; katakana, one square at a time</title>
 <meta name="description" content="Interactive hiragana &amp; katakana guide: chart with mnemonics, stroke order and audio, look-alike pairs, modifier rules, grammar and pronunciation.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://quincyforbes.github.io/kana/guide.html">
 <meta property="og:title" content="かな — every sound in Japanese">
 <meta property="og:description" content="Interactive kana guide with mnemonics, neural-TTS audio, and drills.">
 <meta property="og:image" content="https://quincyforbes.github.io/kana/og.png">
 <meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://quincyforbes.github.io/kana/guide.html">
 <meta name="theme-color" content="#F2F3EE" data-light="#F2F3EE" data-dark="#141814">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<script src="js/theme.js?v=30"></script>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='85'%3Eあ%3C/text%3E%3C/svg%3E">
+<script src="js/theme.js?v=31"></script>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cstyle%3Etext%7Bfill:%231B221E%7D@media(prefers-color-scheme:dark)%7Btext%7Bfill:%23E7ECE7%7D%7D%3C/style%3E%3Ctext y='.9em' font-size='85'%3Eあ%3C/text%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Zen+Old+Mincho:wght@400;600;900&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/guide.css?v=30">
-<link rel="stylesheet" href="css/site.css?v=30">
+<link rel="stylesheet" href="css/guide.css?v=31">
+<link rel="stylesheet" href="css/site.css?v=31">
 </head>
 <body>
-<a class="skip" href="#chart">Skip to the chart</a>
-<div class="sitebar" id="sitebar"></div>
+<a class="skip" href="#main">Skip to content</a>
+<header class="sitebar" id="sitebar"></header>
 <div class="wrap">
 
 <nav class="jumpnav" aria-label="Guide sections">
@@ -35,10 +38,20 @@
   <a href="#plan">Plan</a>
 </nav>
 
-<header>
+<div class="audiobar" id="audiobar" role="region" aria-label="Audio controls">
+  <span class="audiobar-label">Audio</span>
+  <button class="slowbtn" id="slow-audio" type="button" aria-pressed="false" title="Play all audio slower">slow audio</button>
+  <button class="slowbtn" id="voice-audio" type="button" aria-pressed="false" title="Switch to the male voice (Keita)">male voice</button>
+  <button class="slowbtn" id="rand-audio" type="button" aria-pressed="false" title="Alternate randomly between female (Nanami) and male (Keita) voices">random voice</button>
+</div>
+<p class="warn" id="audio-warn" role="alert" hidden>Audio couldn't play here. Open the hosted page (or serve the project folder) so the clips in <code>audio/ja/</code> can load.</p>
+
+<main id="main" tabindex="-1">
+
+<header class="masthead">
   <p class="eyebrow">Kana — 46 + 46 characters</p>
   <h1>Every sound in Japanese<span class="jp">ひらがな・カタカナ</span></h1>
-  <p class="lede">Two alphabets, same 46 sounds. <b>Hiragana</b> (green) is round and cursive — it writes native words and all the grammar. <b>Katakana</b> (blue) is angular — it writes foreign words, so it's most of the menu and half the signage. Tap any square to hear it and get a picture to hang it on.</p>
+  <p class="lede">Two scripts, same 46 sounds. <b>Hiragana</b> (green) is round and cursive — it writes native words and all the grammar. <b>Katakana</b> (blue) is angular — it writes foreign words, so it's most of the menu and half the signage. Tap any square to hear it and get a picture to hang it on.</p>
 </header>
 
 <section id="chart">
@@ -46,20 +59,16 @@
     <h2>The chart</h2>
     <span class="count">Vowels across · consonants down</span>
     <div class="toggle" role="group" aria-label="Which script to show">
-      <button data-mode="both" aria-pressed="true">Both</button>
-      <button data-mode="hira" aria-pressed="false">ひらがな</button>
-      <button data-mode="kata" aria-pressed="false">カタカナ</button>
+      <button type="button" data-mode="both" aria-pressed="true">Both</button>
+      <button type="button" data-mode="hira" aria-pressed="false" lang="ja">ひらがな</button>
+      <button type="button" data-mode="kata" aria-pressed="false" lang="ja">カタカナ</button>
     </div>
-    <button class="slowbtn" id="slow-audio" type="button" aria-pressed="false" title="Play all audio slower">slow audio</button>
-    <button class="slowbtn" id="voice-audio" type="button" aria-pressed="false" title="Switch to the male voice (Keita)">male voice</button>
   </div>
 
-  <p class="warn" id="audio-warn" hidden>Audio couldn't play here. Open the hosted page (or serve the project folder) so the clips in <code>audio/ja/</code> can load.</p>
-
   <div class="grid" id="grid"></div>
-  <p class="gridnote">Each square: <b class="gh" lang="ja">あ</b> hiragana on top, <b class="gk" lang="ja">ア</b> katakana below, romaji underneath. Shading: <span class="sw learn"></span> learning · <span class="sw known"></span> known — from your quiz record.</p>
+  <p class="gridnote">Each square: <b class="gh" lang="ja">あ</b> hiragana on top, <b class="gk" lang="ja">ア</b> katakana below, romaji underneath. Shading: <span class="sw learn"></span> learning (•) · <span class="sw known"></span> known (✓) — from your quiz record. Want all 92 mnemonics on one page? <a href="mnemonics.html">Open the printable sheet →</a></p>
 
-  <dialog class="detail-modal" id="detail-modal" aria-label="Character detail">
+  <dialog class="detail-modal" id="detail-modal" aria-labelledby="detail-title">
     <div class="modal-bar"><button class="modal-nav" id="detail-prev" type="button" aria-label="Previous character">‹</button><button class="modal-nav" id="detail-next" type="button" aria-label="Next character">›</button><span class="modal-spacer"></span><button class="modal-x" id="detail-close" type="button" aria-label="Close">×</button></div>
     <div class="detail" id="detail"></div>
   </dialog>
@@ -70,8 +79,9 @@
     <h2>The ones that trip everyone up</h2>
     <span class="count">Look-alikes</span>
   </div>
-  <p class="sub">These pairs cause more errors than everything else combined. For the katakana ones the trick is always <b>stroke direction</b> — imagine the pen moving.</p>
+  <p class="sub">These pairs cause more errors than everything else combined. For the katakana ones the trick is always <b>stroke direction</b> — imagine the pen moving. Tap any character to open its stroke order and audio.</p>
   <div class="tricky" id="tricky-cards"></div>
+  <p class="sub" style="margin-top:20px">Drill these pairs in the trainer: <a href="trainer.html#quiz/Look-alikes/match">Match look-alikes →</a> · <a href="trainer.html#quiz/Look-alikes/hear">Listen &amp; pick →</a></p>
 </section>
 
 <section id="rules">
@@ -79,42 +89,60 @@
     <h2>Four marks that unlock the rest</h2>
     <span class="count">Modifiers</span>
   </div>
-  <p class="sub">You only memorise 46 shapes. These four rules generate every other syllable in the language.</p>
+  <p class="sub">You only memorise 46 base shapes per script. These marks generate every other syllable in the language — drill them in the trainer's <a href="trainer.html#quiz/Hiragana%20combos">Hiragana combos</a> and <a href="trainer.html#quiz/Katakana%20combos">Katakana combos</a> decks.</p>
   <div class="rules">
     <div class="rule">
       <h3>Dakuten <span class="ex">゛</span> — voicing</h3>
       <p>Two ticks top-right make the consonant voiced. No new shapes to learn.</p>
-      <table class="mini">
-        <tr data-play="ga"><td>か <span class="arrow">→</span> が</td><td>ka → ga</td><td class="play">▸</td></tr>
-        <tr data-play="za"><td>さ <span class="arrow">→</span> ざ</td><td>sa → za</td><td class="play">▸</td></tr>
-        <tr data-play="da"><td>た <span class="arrow">→</span> だ</td><td>ta → da</td><td class="play">▸</td></tr>
-        <tr data-play="ba"><td>は <span class="arrow">→</span> ば</td><td>ha → ba</td><td class="play">▸</td></tr>
+      <table class="mini mini-en">
+        <tr><td><button type="button" class="mini-btn" data-play="ga"><span lang="ja">か <span class="arrow">→</span> が</span><span class="mini-rom">ka → ga</span><span class="play" aria-hidden="true">▸</span></button></td></tr>
+        <tr><td><button type="button" class="mini-btn" data-play="za"><span lang="ja">さ <span class="arrow">→</span> ざ</span><span class="mini-rom">sa → za</span><span class="play" aria-hidden="true">▸</span></button></td></tr>
+        <tr><td><button type="button" class="mini-btn" data-play="da"><span lang="ja">た <span class="arrow">→</span> だ</span><span class="mini-rom">ta → da</span><span class="play" aria-hidden="true">▸</span></button></td></tr>
+        <tr><td><button type="button" class="mini-btn" data-play="ba"><span lang="ja">は <span class="arrow">→</span> ば</span><span class="mini-rom">ha → ba</span><span class="play" aria-hidden="true">▸</span></button></td></tr>
       </table>
-      <p style="margin-top:10px">Three oddballs: し→じ and ち→ぢ are both <b>ji</b>, つ→づ is <b>zu</b>.</p>
+      <p style="margin-top:10px">Three oddballs: <span lang="ja">し→じ</span> and <span lang="ja">ち→ぢ</span> are both <b>ji</b>, <span lang="ja">つ→づ</span> is <b>zu</b>. Use <span lang="ja">じ</span> and <span lang="ja">ず</span> almost always; <span lang="ja">ぢ</span> and <span lang="ja">づ</span> only appear in a handful of compound/repeated words (e.g. <span lang="ja">つづく</span>, <span lang="ja">はなぢ</span>).</p>
     </div>
     <div class="rule">
       <h3>Handakuten <span class="ex">゜</span> — the P row</h3>
-      <p>A small circle, and only ever on the は row.</p>
-      <table class="mini">
-        <tr data-play="pa"><td>は <span class="arrow">→</span> ぱ</td><td>ha → pa</td><td class="play">▸</td></tr>
-        <tr data-play="pu"><td>ふ <span class="arrow">→</span> ぷ</td><td>fu → pu</td><td class="play">▸</td></tr>
-        <tr data-play="po"><td>ほ <span class="arrow">→</span> ぽ</td><td>ho → po</td><td class="play">▸</td></tr>
+      <p>A small circle, and only ever on the <span lang="ja">は</span> row.</p>
+      <table class="mini mini-en">
+        <tr><td><button type="button" class="mini-btn" data-play="pa"><span lang="ja">は <span class="arrow">→</span> ぱ</span><span class="mini-rom">ha → pa</span><span class="play" aria-hidden="true">▸</span></button></td></tr>
+        <tr><td><button type="button" class="mini-btn" data-play="pu"><span lang="ja">ふ <span class="arrow">→</span> ぷ</span><span class="mini-rom">fu → pu</span><span class="play" aria-hidden="true">▸</span></button></td></tr>
+        <tr><td><button type="button" class="mini-btn" data-play="po"><span lang="ja">ほ <span class="arrow">→</span> ぽ</span><span class="mini-rom">ho → po</span><span class="play" aria-hidden="true">▸</span></button></td></tr>
       </table>
     </div>
     <div class="rule">
-      <h3>Small ゃゅょ — glides</h3>
-      <p>A shrunken ya/yu/yo after an <em>i</em>-row character fuses into one syllable. きや is two beats, きゃ is one.</p>
-      <table class="mini">
-        <tr data-play="kya"><td>きゃ きゅ きょ</td><td>kya kyu kyo</td><td class="play">▸</td></tr>
-        <tr data-play="sha"><td>しゃ しゅ しょ</td><td>sha shu sho</td><td class="play">▸</td></tr>
-        <tr data-play="cha"><td>ちゃ ちゅ ちょ</td><td>cha chu cho</td><td class="play">▸</td></tr>
-        <tr data-play="ja"><td>じゃ じゅ じょ</td><td>ja ju jo</td><td class="play">▸</td></tr>
-      </table>
+      <h3>Small <span lang="ja">ゃゅょ</span> — glides</h3>
+      <p>A shrunken ya/yu/yo after an <em>i</em>-column consonant fuses into one syllable. <span lang="ja">きや</span> is two beats, <span lang="ja">きゃ</span> is one.</p>
+      <div class="glide-grid">
+        <button type="button" class="mini-chip" data-play="kya"><span lang="ja">きゃ</span><i>kya</i></button>
+        <button type="button" class="mini-chip" data-play="kyu"><span lang="ja">きゅ</span><i>kyu</i></button>
+        <button type="button" class="mini-chip" data-play="kyo"><span lang="ja">きょ</span><i>kyo</i></button>
+        <button type="button" class="mini-chip" data-play="sha"><span lang="ja">しゃ</span><i>sha</i></button>
+        <button type="button" class="mini-chip" data-play="shu"><span lang="ja">しゅ</span><i>shu</i></button>
+        <button type="button" class="mini-chip" data-play="sho"><span lang="ja">しょ</span><i>sho</i></button>
+        <button type="button" class="mini-chip" data-play="cha"><span lang="ja">ちゃ</span><i>cha</i></button>
+        <button type="button" class="mini-chip" data-play="chu"><span lang="ja">ちゅ</span><i>chu</i></button>
+        <button type="button" class="mini-chip" data-play="cho"><span lang="ja">ちょ</span><i>cho</i></button>
+        <button type="button" class="mini-chip" data-play="ja"><span lang="ja">じゃ</span><i>ja</i></button>
+        <button type="button" class="mini-chip" data-play="ju"><span lang="ja">じゅ</span><i>ju</i></button>
+        <button type="button" class="mini-chip" data-play="jo"><span lang="ja">じょ</span><i>jo</i></button>
+      </div>
     </div>
     <div class="rule">
-      <h3>Small っ and the bar ー</h3>
-      <p>Small <span class="ex">っ</span> doubles the next consonant — it's a held beat of silence. きって <span class="arrow">→</span> ki<b>t</b>te, stamp.</p>
-      <p>In katakana, <span class="ex">ー</span> stretches the vowel: ラーメン <span class="arrow">→</span> rāmen. Hiragana does the same job by just adding the vowel: おかあさん, とうきょう.</p>
+      <h3>Small <span lang="ja">っ</span> and the bar <span lang="ja">ー</span></h3>
+      <p>Small <span class="ex">っ</span> (katakana <span class="ex">ッ</span>) doubles the next consonant — a held beat of silence before stops (k/t/p: <span lang="ja">きって</span> → ki<b>t</b>te, stamp), or a held hiss before s/sh (<span lang="ja">ざっし</span> → za<b>ss</b>hi, magazine).</p>
+      <p>In katakana, <span class="ex">ー</span> stretches the vowel: <span lang="ja">ラーメン</span> <span class="arrow">→</span> rāmen. In hiragana, <b>ā / ī / ū</b> double the vowel (<span lang="ja">おかあさん</span>, <span lang="ja">おにいさん</span>, <span lang="ja">くうこう</span>); long <b>ē</b> usually adds <span lang="ja">い</span> (<span lang="ja">えいが</span>), occasionally <span lang="ja">え</span> (<span lang="ja">おねえさん</span>); long <b>ō</b> usually adds <span lang="ja">う</span> (<span lang="ja">とうきょう</span>), occasionally <span lang="ja">お</span> (<span lang="ja">おおきい</span>).</p>
+    </div>
+    <div class="rule">
+      <h3>Foreign katakana &amp; writing marks</h3>
+      <p>Loanwords combine small <span class="ex">ァィゥェォ</span> or voiced <span class="ex">ヴ</span> (v) to build sounds outside native kana — like <span lang="ja">ファ</span> (fa), <span lang="ja">ティ</span> (ti), <span lang="ja">チェ</span> (che), and <span lang="ja">ウィ</span> (wi):</p>
+      <div class="glide-grid glide-wide">
+        <button type="button" class="mini-chip" data-play-word="チェックイン"><span lang="ja">チェックイン</span><i>check-in</i></button>
+        <button type="button" class="mini-chip" data-play-word="ワイファイ"><span lang="ja">ワイファイ</span><i>Wi-Fi</i></button>
+      </div>
+      <p style="margin-top:10px"><b>Writing order:</b> write the base character first, then add <span lang="ja">゛</span> (left tick, then right) or <span lang="ja">゜</span> (counter-clockwise). Small kana sit in the bottom-left quadrant of their square.</p>
+      <p><a href="trainer.html#quiz/Hiragana%20combos">Practice Hiragana combos →</a> · <a href="trainer.html#quiz/Katakana%20combos">Katakana combos →</a></p>
     </div>
   </div>
 </section>
@@ -130,19 +158,21 @@
 
     <div class="rule">
       <h3>1 · The verb goes last</h3>
-      <p>English is subject–verb–object; Japanese is subject–object–<b>verb</b>. Everything before the verb is marked with little tags called <b>particles</b>, so word order is flexible — the verb's final position is the one rule.</p>
+      <p>English is subject–verb–object; Japanese is subject–object–<b>verb</b>. Most nouns before the predicate (verb, <span lang="ja">です</span>, or adjective) are marked with little tags called <b>particles</b>, so word order is flexible — the predicate's final position is the one rule.</p>
       <button class="gex" type="button" data-play-word="わたしはがくせいです"><span lang="ja">わたしはがくせいです</span><i>watashi wa gakusei desu — I am a student</i></button>
       <button class="gex" type="button" data-play-word="みずをのみます"><span lang="ja">みずをのみます</span><i>mizu o nomimasu — I drink water</i></button>
     </div>
 
     <div class="rule">
-      <h3>2 · です and its family</h3>
-      <p><span class="ex">XはYです</span> — "X is Y" — is the master pattern. Negative and past are fixed endings, no conjugation tables needed:</p>
+      <h3>2 · <span lang="ja">です</span> and its family</h3>
+      <p><span class="ex">XはYです</span> — "As for X, (it) is Y" — is the master pattern. Negative and past are fixed endings, no conjugation tables needed:</p>
       <table class="mini">
         <tr><td lang="ja">です</td><td>is</td></tr>
         <tr><td lang="ja">じゃないです</td><td>isn't</td></tr>
         <tr><td lang="ja">でした</td><td>was</td></tr>
+        <tr><td lang="ja">じゃなかったです</td><td>wasn't</td></tr>
       </table>
+      <p class="gnote">More formal negative forms: <span lang="ja">じゃありません</span> and written/very polite <span lang="ja">ではありません</span>.</p>
       <button class="gex" type="button" data-play-word="これはほんじゃないです"><span lang="ja">これはほんじゃないです</span><i>kore wa hon janai desu — this isn’t a book</i></button>
       <button class="gex" type="button" data-play-word="きのうはあめでした"><span lang="ja">きのうはあめでした</span><i>kinou wa ame deshita — yesterday was rainy</i></button>
     </div>
@@ -154,11 +184,13 @@
         <tr><td lang="ja">は</td><td>topic — "as for X" (read <b>wa</b>)</td></tr>
         <tr><td lang="ja">が</td><td>subject spotlight — what exists or acts</td></tr>
         <tr><td lang="ja">を</td><td>object — what the verb acts on (read <b>o</b>)</td></tr>
-        <tr><td lang="ja">に</td><td>destination or point in time</td></tr>
+        <tr><td lang="ja">に</td><td>destination, point in time, or static place of existence (<span lang="ja">ある・いる・すむ</span>)</td></tr>
+        <tr><td lang="ja">へ</td><td>direction — read <b>e</b> (similar to <span lang="ja">に</span> for movement)</td></tr>
         <tr><td lang="ja">で</td><td>place of action, or means ("by train")</td></tr>
-        <tr><td lang="ja">の</td><td>possession — わたしの = mine</td></tr>
-        <tr><td lang="ja">も</td><td>also — replaces は</td></tr>
+        <tr><td lang="ja">の</td><td>links nouns ("of" / possession — <span lang="ja">わたしの</span> = my / mine)</td></tr>
+        <tr><td lang="ja">も</td><td>also — replaces <span lang="ja">は / が / を</span> (stacks after <span lang="ja">に / で</span>)</td></tr>
       </table>
+      <p class="gnote">At the end of a sentence, <span lang="ja">ね</span> seeks agreement ("isn't it?") and <span lang="ja">よ</span> shares new info ("you know"). <a href="trainer.html#quiz/Basic%20grammar/cloze">Practice particle cloze →</a></p>
       <button class="gex" type="button" data-play-word="とうきょうにいきます"><span lang="ja">とうきょうにいきます</span><i>toukyou ni ikimasu — I go to Tokyo</i></button>
       <button class="gex" type="button" data-play-word="でんしゃでいきます"><span lang="ja">でんしゃでいきます</span><i>densha de ikimasu — I go by train</i></button>
       <button class="gex" type="button" data-play-word="これはわたしのかばんです"><span lang="ja">これはわたしのかばんです</span><i>kore wa watashi no kaban desu — this is my bag</i></button>
@@ -167,12 +199,12 @@
 
     <div class="rule">
       <h3>4 · Questions cost one syllable</h3>
-      <p>Add <span class="ex">か</span> to the end. No word-order change, no "do/does". Question words (なに, どこ, だれ…) just sit where the answer would.</p>
+      <p>Add <span class="ex">か</span> to the end of any polite sentence. No word-order change, no "do/does". Question words (<span lang="ja">なに</span>, <span lang="ja">どこ</span>, <span lang="ja">だれ</span>…) just sit where the answer would.</p>
       <button class="gex" type="button" data-play-word="これはだれのですか"><span lang="ja">これはだれのですか</span><i>kore wa dare no desu ka — whose is this?</i></button>
     </div>
 
     <div class="rule">
-      <h3>5 · The ます machine</h3>
+      <h3>5 · The <span lang="ja">ます</span> machine</h3>
       <p>Every polite verb ends the same four ways — learn the endings once and every verb in the trainer conjugates itself:</p>
       <table class="mini">
         <tr><td lang="ja">〜ます</td><td>do / will do</td></tr>
@@ -185,20 +217,21 @@
     </div>
 
     <div class="rule">
-      <h3>6 · Existence: ある vs いる</h3>
-      <p>"There is" splits by aliveness: <span class="ex">あります</span> for things, <span class="ex">います</span> for people and animals — with が, not は.</p>
+      <h3>6 · Existence: <span lang="ja">ある</span> vs <span lang="ja">いる</span></h3>
+      <p>"There is" splits by animacy: <span class="ex">あります</span> for things, plants, and places; <span class="ex">います</span> for people and animals — usually with <span lang="ja">が</span> to introduce what exists, or <span lang="ja">は</span> when it's already the topic (<span lang="ja">トイレはどこにありますか</span>).</p>
       <button class="gex" type="button" data-play-word="みずがあります"><span lang="ja">みずがあります</span><i>mizu ga arimasu — there is water</i></button>
       <button class="gex" type="button" data-play-word="ねこがいます"><span lang="ja">ねこがいます</span><i>neko ga imasu — there is a cat</i></button>
     </div>
 
     <div class="rule">
       <h3>7 · The request toolkit</h3>
-      <p>Four endings handle wanting, asking, and refusing politely — you already know most of them from the phrase decks:</p>
-      <table class="mini">
-        <tr><td lang="ja">〜をください</td><td>give me ___</td></tr>
-        <tr><td lang="ja">〜たいです</td><td>I want to ___</td></tr>
-        <tr><td lang="ja">〜てもいいですか</td><td>may I ___?</td></tr>
-        <tr><td lang="ja">〜ないでください</td><td>please don't ___</td></tr>
+      <p>Five endings handle wanting, asking, and refusing politely — notice which stem each one attaches to:</p>
+      <table class="mini mini-en">
+        <tr><td>[Noun] <span lang="ja">をください</span></td><td>give me ___</td></tr>
+        <tr><td>[<span lang="ja">ます</span>-stem] <span lang="ja">たいです</span></td><td>I want to ___</td></tr>
+        <tr><td>[<span lang="ja">て</span>-form] <span lang="ja">ください</span></td><td>please ___</td></tr>
+        <tr><td>[<span lang="ja">て</span>-form] <span lang="ja">もいいですか</span></td><td>may I ___?</td></tr>
+        <tr><td>[<span lang="ja">ない</span>-form] <span lang="ja">でください</span></td><td>please don't ___</td></tr>
       </table>
       <button class="gex" type="button" data-play-word="にほんにいきたいです"><span lang="ja">にほんにいきたいです</span><i>nihon ni ikitai desu — I want to go to Japan</i></button>
       <button class="gex" type="button" data-play-word="まどをあけてもいいですか"><span lang="ja">まどをあけてもいいですか</span><i>mado o akete mo ii desu ka — may I open the window?</i></button>
@@ -206,14 +239,14 @@
 
     <div class="rule">
       <h3>8 · Say less than English</h3>
-      <p>Japanese drops anything obvious from context — especially "I" and "you". <span class="ex">たべます</span> alone is a full sentence: "(I) eat (it)." Adjectives come in two families: <b>い-adjectives</b> conjugate themselves (たかい → たかくない), everything else borrows です.</p>
+      <p>Japanese drops anything obvious from context — especially "I", "you", and "it". <span class="ex">たべます</span> alone is a full sentence: "(I) eat (it)." Saying <span lang="ja">わたしは</span> every sentence sounds robotic; state the topic once and let the context carry it.</p>
+      <button class="gex" type="button" data-play-word="たかくないです"><span lang="ja">たかくないです</span><i>takakunai desu — (it’s) not expensive</i></button>
       <button class="gex" type="button" data-play-word="このラーメンはおいしいです"><span lang="ja">このラーメンはおいしいです</span><i>kono raamen wa oishii desu — this ramen is delicious</i></button>
-      <button class="gex" type="button" data-play-word="たかくないです"><span lang="ja">たかくないです</span><i>takakunai desu — it’s not expensive</i></button>
     </div>
 
     <div class="rule">
-      <h3>9 · The こ・そ・あ・ど grid</h3>
-      <p>Twelve pointing and question words follow one 4×3 pattern — <b>こ</b> (near me), <b>そ</b> (near you), <b>あ</b> (over there), <b>ど</b> (which?):</p>
+      <h3>9 · The <span lang="ja">こ・そ・あ・ど</span> grid</h3>
+      <p>Twelve pointing and question words follow one 4×3 pattern — <b><span lang="ja">こ</span></b> (near me), <b><span lang="ja">そ</span></b> (near you), <b><span lang="ja">あ</span></b> (over there), <b><span lang="ja">ど</span></b> (which?):</p>
       <table class="mini">
         <tr><td lang="ja">これ・それ・あれ・どれ</td><td>this / that / that (far) / which</td></tr>
         <tr><td lang="ja">ここ・そこ・あそこ・どこ</td><td>here / there / over there / where</td></tr>
@@ -225,52 +258,67 @@
     </div>
 
     <div class="rule">
-      <h3>10 · The て-form — sentence glue</h3>
+      <h3>10 · The <span lang="ja">て</span>-form — sentence glue</h3>
       <p>Change a verb to its <span class="ex">〜て</span> form to chain actions in order ("do A, then B"), describe ongoing states (<span class="ex">〜ています</span>), or make polite requests (<span class="ex">〜てください</span>, <span class="ex">〜てもいいですか</span>):</p>
+      <table class="mini mini-en">
+        <tr><td>ichidan (<span lang="ja">〜る</span>)</td><td><span lang="ja">〜る → 〜て</span> (<span lang="ja">たべる → たべて</span>)</td></tr>
+        <tr><td>godan <span lang="ja">う・つ・る</span></td><td><span lang="ja">→ って</span> (<span lang="ja">かう → かって</span>)</td></tr>
+        <tr><td>godan <span lang="ja">む・ぶ・ぬ</span></td><td><span lang="ja">→ んで</span> (<span lang="ja">のむ → のんで</span>)</td></tr>
+        <tr><td>godan <span lang="ja">く・ぐ</span></td><td><span lang="ja">→ いて・いで</span> (exception: <span lang="ja">いく → いって</span>)</td></tr>
+        <tr><td>godan <span lang="ja">す</span></td><td><span lang="ja">→ して</span> (<span lang="ja">はなす → はなして</span>)</td></tr>
+        <tr><td>irregular</td><td><span lang="ja">する → して</span>, <span lang="ja">くる → きて</span></td></tr>
+      </table>
       <button class="gex" type="button" data-play-word="すしをたべていきます"><span lang="ja">すしをたべていきます</span><i>sushi o tabete ikimasu — I’ll eat sushi and go</i></button>
       <button class="gex" type="button" data-play-word="にほんごをべんきょうしています"><span lang="ja">にほんごをべんきょうしています</span><i>nihongo o benkyou shite imasu — I’m studying Japanese</i></button>
     </div>
 
     <div class="rule">
-      <h3>11 · い-adjectives vs な-adjectives</h3>
-      <p><b>い-adjectives</b> change their own ending; <b>な-adjectives</b> act like nouns (taking <b>な</b> before another noun):</p>
-      <table class="mini">
+      <h3>11 · <span lang="ja">い</span>-adjectives vs <span lang="ja">な</span>-adjectives</h3>
+      <p>Adjectives come in two families: <b><span lang="ja">い</span>-adjectives</b> conjugate themselves (<span lang="ja">たかい → たかくない</span>); <b><span lang="ja">な</span>-adjectives</b> act like nouns, borrowing <span lang="ja">です</span> and taking <b><span lang="ja">な</span></b> before another noun:</p>
+      <table class="mini mini-en">
         <tr><td>negative</td><td><span lang="ja">たかくないです</span> / <span lang="ja">かんたんじゃないです</span></td></tr>
         <tr><td>past</td><td><span lang="ja">さむかったです</span> / <span lang="ja">かんたんでした</span></td></tr>
+        <tr><td>past neg.</td><td><span lang="ja">さむくなかったです</span> / <span lang="ja">かんたんじゃなかったです</span></td></tr>
         <tr><td>+ noun</td><td><span lang="ja">たかいホテル</span> / <span lang="ja">しずか<b>な</b>まち</span></td></tr>
       </table>
+      <p class="gnote"><b>Watch out:</b> <span lang="ja">いい</span> (good) conjugates from <span lang="ja">よい</span>: <b><span lang="ja">よくないです / よかったです / よくなかったです</span></b>. And a few <span lang="ja">な</span>-adjectives end in <span lang="ja">い</span> — especially <b><span lang="ja">きれい</span></b> (pretty/clean), <b><span lang="ja">ゆうめい</span></b> (famous), and <b><span lang="ja">きらい</span></b> (disliked).</p>
       <button class="gex" type="button" data-play-word="きのうはさむかったです"><span lang="ja">きのうはさむかったです</span><i>kinou wa samukatta desu — yesterday was cold</i></button>
       <button class="gex" type="button" data-play-word="かんたんじゃないです"><span lang="ja">かんたんじゃないです</span><i>kantan janai desu — it’s not easy</i></button>
       <button class="gex" type="button" data-play-word="しずかなまちです"><span lang="ja">しずかなまちです</span><i>shizuka na machi desu — it’s a quiet town</i></button>
     </div>
 
     <div class="rule">
-      <h3>12 · Linking ideas: と, から, けど</h3>
+      <h3>12 · Linking ideas: <span lang="ja">と</span>, <span lang="ja">から</span>, <span lang="ja">けど</span></h3>
       <p>Three tiny words turn one-clause phrases into real thoughts:</p>
       <table class="mini">
-        <tr><td lang="ja">A と B</td><td>A and B (nouns only)</td></tr>
+        <tr><td lang="ja">A と B</td><td>A and B (nouns), or person <span lang="ja">と</span> = "with"</td></tr>
         <tr><td lang="ja">〜から</td><td>because / so (reason comes first)</td></tr>
         <tr><td lang="ja">〜けど</td><td>but / though (softens contrast)</td></tr>
       </table>
+      <p class="gnote">After nouns and <span lang="ja">な</span>-adjectives, <span lang="ja">だ</span> or <span lang="ja">です</span> is mandatory before <span lang="ja">から / けど</span>: <span lang="ja">あめだから</span>, <span lang="ja">しずかですけど</span>.</p>
       <button class="gex" type="button" data-play-word="コーヒーとみずをください"><span lang="ja">コーヒーとみずをください</span><i>koohii to mizu o kudasai — coffee and water, please</i></button>
       <button class="gex" type="button" data-play-word="あついからみずをのみます"><span lang="ja">あついからみずをのみます</span><i>atsui kara mizu o nomimasu — it’s hot, so I drink water</i></button>
       <button class="gex" type="button" data-play-word="たかいけどおいしいです"><span lang="ja">たかいけどおいしいです</span><i>takai kedo oishii desu — it’s expensive, but delicious</i></button>
     </div>
 
     <div class="rule">
-      <h3>13 · Time &amp; range: に vs no に, から〜まで</h3>
-      <p>Put <span class="ex">に</span> after clock times and days of the week (<span lang="ja">くじに</span>, <span lang="ja">げつようびに</span>), but <b>never</b> after relative words like <span lang="ja">きょう</span>, <span lang="ja">あした</span>, or <span lang="ja">きのう</span>. Use <span class="ex">から〜まで</span> for "from… to…":</p>
+      <h3>13 · Time &amp; range: <span lang="ja">に</span> vs no <span lang="ja">に</span>, <span lang="ja">から〜まで</span></h3>
+      <p>Put <span class="ex">に</span> after clock times (<span lang="ja">くじに</span>); days of the week take optional <span lang="ja">に</span> (<span lang="ja">げつようび(に)</span>). <b>Never</b> put <span lang="ja">に</span> after relative words like <span lang="ja">きょう</span>, <span lang="ja">あした</span>, <span lang="ja">きのう</span>, or <span lang="ja">いつ</span> (when). Use <span class="ex">から〜まで</span> for "from… to…":</p>
       <button class="gex" type="button" data-play-word="くじからごじまでです"><span lang="ja">くじからごじまでです</span><i>kuji kara goji made desu — it’s from 9 to 5</i></button>
       <button class="gex" type="button" data-play-word="あしたもべんきょうします"><span lang="ja">あしたもべんきょうします</span><i>ashita mo benkyou shimasu — I’ll study tomorrow too</i></button>
     </div>
 
     <div class="rule">
       <h3>14 · Polite vs casual (plain form)</h3>
-      <p>Everything here is polite (<span lang="ja">です / ます</span>) — safe with anyone. With friends, in manga, and in dictionaries you'll hear the shorter plain form:</p>
-      <table class="mini">
-        <tr><td lang="ja">です → だ</td><td><span lang="ja">たべます → たべる</span> (eat)</td></tr>
-        <tr><td lang="ja">いきます → いく</td><td><span lang="ja">たべません → たべない</span></td></tr>
-        <tr><td lang="ja">たべました → たべた</td><td><span lang="ja">いきますか → いく？</span></td></tr>
+      <p>Everything here is polite (<span lang="ja">です / ます</span>) — safe with anyone. With friends, in manga, and in dictionaries you'll hear the plain form. <b>Nouns &amp; <span lang="ja">な</span>-adj:</b> <span lang="ja">です → だ</span>; <b><span lang="ja">い</span>-adj:</b> just drop <span lang="ja">です</span> (never *<span lang="ja">おいしいだ</span>). Verbs fall into 3 groups — ichidan (<span lang="ja">〜る</span>), godan, and irregular (<span lang="ja">する / くる</span>):</p>
+      <table class="mini mini-en mini-3">
+        <thead><tr><th>Form</th><th>Polite</th><th>Plain</th></tr></thead>
+        <tbody>
+          <tr><td>present</td><td lang="ja">たべます / いきます</td><td lang="ja">たべる / いく</td></tr>
+          <tr><td>negative</td><td lang="ja">たべません / いきません</td><td lang="ja">たべない / いかない</td></tr>
+          <tr><td>past</td><td lang="ja">たべました / いきました</td><td lang="ja">たべた / いった</td></tr>
+          <tr><td>question</td><td lang="ja">いきますか</td><td lang="ja">いく？</td></tr>
+        </tbody>
       </table>
     </div>
 
@@ -282,7 +330,7 @@
     <p>Type the polite form in romaji or hiragana and press Enter — verbs (<span lang="ja">ます</span>) and <span lang="ja">い</span>/<span lang="ja">な</span> adjectives.</p>
     <p class="conj-q" id="conj-q"></p>
     <div class="conj-row">
-      <input id="conj-in" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="tabemashita" aria-label="Conjugated form">
+      <input id="conj-in" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="tabemashita" aria-label="Conjugated form">
       <button class="pairplay" id="conj-check" type="button">Check</button>
       <button class="pairplay" id="conj-skip" type="button">Skip</button>
       <span class="pairscore" id="conj-score"></span>
@@ -290,7 +338,7 @@
     <p class="pairverdict" id="conj-verdict" aria-live="polite"></p>
   </div>
 
-  <p class="sub" style="margin-top:20px">Drill all of these: open the trainer's <a href="trainer.html#quiz/Basic%20grammar">Basic grammar</a> or <a href="trainer.html#quiz/Sentence%20structure">Sentence structure</a> deck. For the full grammar road, see the Plan panel's "after kana" links.</p>
+  <p class="sub" style="margin-top:20px">Drill all of these: open the trainer's <a href="trainer.html#quiz/Basic%20grammar">Basic grammar</a> or <a href="trainer.html#quiz/Sentence%20structure">Sentence structure</a> deck. For the full grammar road, see the <a href="#/plan">Plan panel's "after kana" links</a>.</p>
 </section>
 
 <section id="pron">
@@ -298,28 +346,28 @@
     <h2>What actually makes you sound wrong</h2>
     <span class="count">Pronunciation — read this before drilling</span>
   </div>
-  <p class="sub">None of this is about the individual syllables. You'll say か correctly on your first attempt. Every one of these is a rule that operates <em>between</em> the kana, which is exactly what a chart of clips can't show you.</p>
+  <p class="sub">None of this is about the individual syllables. You'll say <span lang="ja">か</span> correctly on your first attempt. Every one of these is a rule that operates <em>between</em> the kana, which is exactly what a chart of clips can't show you.</p>
   <div class="pron">
 
     <div class="pcard key">
       <p class="tag">The big one</p>
       <h3>Every mora gets equal time</h3>
-      <p>English is stress-timed — we compress unstressed syllables. Japanese gives every mora the same duration, including long vowels, small っ, and ん. Each is its own full beat.</p>
+      <p>English is stress-timed — we compress unstressed syllables. Japanese gives every mora the same duration, including long vowels, small <span lang="ja">っ</span>, and <span lang="ja">ん</span>. Each is its own full beat.</p>
       <div class="beats"><span class="beat">と</span><span class="beat long">う</span><span class="beat">きょ</span><span class="beat long">う</span></div>
       <p>Tokyo is <b>four</b> beats, not the two of English "TOH-kyo". Say it evenly and it clicks.</p>
       <div class="contrast">
-        <p><span class="jp">おばさん</span> aunt · <span class="jp">おばあさん</span> grandmother<br>
-        <span class="jp">きて</span> come · <span class="jp">きって</span> stamp<br>
-        <span class="jp">ここ</span> here · <span class="jp">こうこう</span> high school</p>
+        <p class="contrast-line"><button type="button" class="pword" data-play-word="おばさん"><span class="jp">おばさん</span> aunt</button> · <button type="button" class="pword" data-play-word="おばあさん"><span class="jp">おばあさん</span> grandmother</button></p>
+        <p class="contrast-line"><button type="button" class="pword" data-play-word="きて"><span class="jp">きて</span> come</button> · <button type="button" class="pword" data-play-word="きって"><span class="jp">きって</span> stamp</button></p>
+        <p class="contrast-line"><button type="button" class="pword" data-play-word="ここ"><span class="jp">ここ</span> here</button> · <button type="button" class="pword" data-play-word="こうこう"><span class="jp">こうこう</span> high school</button></p>
         <p style="margin-top:8px"><b>Length is meaning here, not emphasis.</b> Getting it wrong doesn't sound like an accent — it's a different word.</p>
       </div>
     </div>
 
     <div class="pcard key">
       <p class="tag">The invisible one</p>
-      <h3>い and う go voiceless</h3>
-      <p>Between two voiceless consonants (k, s, t, h, p), or at the end of a word after one, those vowels devoice — the mouth shape happens, the voice doesn't.</p>
-      <p><span class="jp">です</span> is "des", not "de-su". <span class="jp">すき</span> is "ski". <span class="jp">〜ました</span> is "mash-ta". <span class="jp">ひと</span> comes out close to "shto".</p>
+      <h3><span lang="ja">い</span> and <span lang="ja">う</span> go voiceless</h3>
+      <p>Between two voiceless consonants (k, s/sh, t/ch/ts, h/f, p), or at the end of a word after one, those vowels devoice — the mouth shape happens, the voice doesn't.</p>
+      <p><span class="jp">です</span> is "des", not "de-su". <span class="jp">すき</span> is "s'ki". <span class="jp">〜ました</span> is "mash-ta". <span class="jp">ひと</span> comes out close to "shto".</p>
       <p>This one rule accounts for more of the gap between textbook Japanese and actual Japanese than anything else on this page — and no kana chart anywhere will tell you, because it happens between the characters.</p>
     </div>
 
@@ -331,42 +379,43 @@
     </div>
 
     <div class="pcard">
-      <p class="tag">The ら row</p>
+      <p class="tag">The <span lang="ja">ら</span> row</p>
       <h3>Neither R nor L</h3>
       <p>It's an alveolar tap — the tongue touches the ridge behind your teeth once, quickly. You already own this sound: it's the <b>dd</b> in American "ladder" and the <b>tt</b> in "butter".</p>
-      <p>Say "ladder" and isolate that middle consonant. That's ら.</p>
+      <p>Say "ladder" and isolate that middle consonant. That's <span lang="ja">ら</span>.</p>
     </div>
 
     <div class="pcard">
-      <p class="tag">ん</p>
+      <p class="tag" lang="ja">ん</p>
       <h3>A full beat that changes shape</h3>
-      <p>ん is not the English n. It takes a whole mora of time, and it assimilates to whatever follows:</p>
+      <p><span lang="ja">ん</span> is not the English n. It takes a whole mora of time, and it assimilates to whatever follows:</p>
       <p>before p/b/m → <b>m</b> (<span class="jp">しんぶん</span> newspaper sounds like "shimbun")<br>
       before k/g → <b>ng</b><br>
       before t/d/n → <b>n</b><br>
+      before vowels/y/w/s/h → a <b>nasalized vowel</b> (<span class="jp">でんわ</span>, <span class="jp">ほんや</span>)<br>
       at the end of a word → a uvular sound made further back than any English consonant</p>
-      <p>You don't need to memorise this — it happens naturally if you give ん its full beat instead of rushing it.</p>
+      <p>You don't need to memorise this — it happens naturally if you give <span lang="ja">ん</span> its full beat instead of rushing it.</p>
     </div>
 
     <div class="pcard">
-      <p class="tag">ふ and つ</p>
+      <p class="tag"><span lang="ja">ふ</span> and <span lang="ja">つ</span></p>
       <h3>Two sounds English lacks</h3>
       <p><span class="jp">ふ</span> isn't an f. Your teeth never touch your lip — it's made with both lips, like blowing out a candle gently.</p>
-      <p><span class="jp">つ</span> exists in English only at the <em>end</em> of words: "cats", "boots". Say "cats", then drop everything before the ts. That's つ.</p>
+      <p><span class="jp">つ</span> exists in English only at the <em>end</em> of words: "cats", "boots". Say "cats", then drop everything before the ts. That's <span lang="ja">つ</span>.</p>
     </div>
 
     <div class="pcard key">
       <p class="tag">The advanced one</p>
       <h3>Pitch accent, not stress</h3>
-      <p>Japanese distinguishes words by pitch pattern, not loudness. <span class="jp">はし</span> is chopsticks, bridge, or edge depending on where the pitch drops.</p>
-      <p>In Tokyo Japanese the first two morae always differ in pitch — never flat. Once a word's pitch drops, it stays down.</p>
+      <p>Japanese distinguishes words by pitch pattern, not loudness. Hear <span class="jp">はし</span> followed by the particle <span class="jp">が</span>: <b><span class="jp">は↓し</span></b>(<span lang="ja">が</span>) chopsticks (high–low), <b><span class="jp">はし↓</span></b>(<span lang="ja">が</span>) bridge (low–high, drops onto <span lang="ja">が</span>), and <b><span class="jp">はし</span></b>(<span lang="ja">が</span>) edge (heiban: rises from mora 1→2 and stays high with no drop).</p>
+      <p>In Tokyo Japanese the first two morae always differ in pitch. Once a word's pitch drops, it stays down.</p>
       <p>Don't drill this yet. But know it exists, so you're listening for it from the start rather than discovering it in a year and having to relearn vocabulary you've been saying flat.</p>
     </div>
 
     <div class="pcard key">
       <p class="tag">Test your ear</p>
       <h3>Hear the difference</h3>
-      <p>One of two words plays — <b>length is the only difference</b>. Tap what you heard. This is the skill the mora-timing rule above is describing.</p>
+      <p>One of two words plays — <b>length is the only difference</b>. Tap what you heard (or press <kbd>1</kbd> / <kbd>2</kbd>, <kbd>R</kbd> to replay). After answering, tap either word to compare them.</p>
       <div class="pairbtns" id="pair-choices"></div>
       <p class="pairverdict" id="pair-verdict" aria-live="polite"></p>
       <div class="pairrow">
@@ -379,7 +428,7 @@
       <p class="tag">Where to hear humans</p>
       <h3>Real voices, free</h3>
       <p><b>OJAD</b> (Online Japanese Accent Dictionary, from Tokyo University of Foreign Studies) — pitch accent patterns with audio, for words and full conjugations. The single best free pronunciation resource.</p>
-      <p><b>Forvo</b> — multiple native speakers per word, with their region listed. Every character in the chart above links straight to it.</p>
+      <p><b>Forvo</b> — multiple native speakers per word, with their region listed. Every character in the <a href="#/chart">Chart panel</a> links straight to it.</p>
       <p><b>YouGlish</b> — search a word, hear it in real video clips in context, which is the only way to learn how it actually gets compressed in speech.</p>
       <p><b>Shadowing</b> — play a line, say it over the top, match the rhythm. Music you already know works well for this, since the timing is already in your head.</p>
     </div>
@@ -400,13 +449,13 @@
       <p><a href="trainer.html#quiz/Hiragana">Hiragana →</a> · <a href="trainer.html#quiz/Katakana">Katakana →</a> · <a href="trainer.html#quiz/All%20characters">both →</a></p>
     </div>
     <div class="rule">
-      <h3>Match ひらがな ↔ カタカナ</h3>
+      <h3>Match <span lang="ja">ひらがな ↔ カタカナ</span></h3>
       <p>Shown a character, pick its twin in the other script — look-alikes appear as traps. Opens straight into <b>Match</b> mode.</p>
       <p><a href="trainer.html#quiz/All%20characters/match">Open match practice →</a></p>
     </div>
     <div class="rule">
       <h3>Look-alikes &amp; sprints</h3>
-      <p>The <b>Look-alikes</b> deck drills only the confusable pairs (シ/ツ, ぬ/め…), and the <b>60s sprint</b> races any deck for speed.</p>
+      <p>The <b>Look-alikes</b> deck drills only the confusable pairs (<span lang="ja">シ/ツ</span>, <span lang="ja">ぬ/め</span>…), and the <b>60s sprint</b> races any deck for speed.</p>
       <p><a href="trainer.html#quiz/Look-alikes">Drill look-alikes →</a></p>
     </div>
   </div>
@@ -419,12 +468,12 @@
   </div>
   <ol class="plan">
     <li><b>Hiragana first, alone.</b> Doing both scripts at once is how people stall for months. Katakana is much easier once hiragana is automatic, because half the shapes rhyme with it.</li>
-    <li><b>Two rows a day, in order.</b> あ / か, then さ / た, and on down the chart. That is the trainer's default of ten new cards a day — it shows each one first, tests it a few cards later, and brings yesterday's back before adding today's.</li>
+    <li><b>Two rows a day, in order.</b> <span lang="ja">あ / か</span>, then <span lang="ja">さ / た</span>, and on down the chart. That is the trainer's default of ten new cards a day — it shows each one first, tests it a few cards later, and brings yesterday's back before adding today's.</li>
     <li><b>Write them by hand.</b> Stroke order isn't pedantry — it's what makes the shape stick and what makes handwriting legible. Tap any square in the chart: <b>▶ draw</b> plays the strokes in order and <b>✎ trace</b> lets you write over the shape.</li>
     <li><b>Read, don't recite.</b> Once you have a few rows, read real text slowly rather than flipping cards. Song titles and lyrics work well — you already know the sound, so you're only decoding the shapes.</li>
     <li><b>Let go of romaji early.</b> Every extra day of reading it is a day your brain isn't building the mapping you need. In the trainer's Study view the <b>Romaji</b> toggle hides it under every phrase; romaji stays only as the way you type an answer.</li>
     <li><b>Keep what you meet.</b> Tap <b>＋</b> on a character or one of its example words to collect it into a deck of your own, and quiz that deck in the trainer.</li>
-    <li><b>Then katakana, same schedule.</b> Practice on convenience-store shelves and menus — コーヒー, ビール, コンビニ. Nearly every katakana word is a loanword you already know.</li>
+    <li><b>Then katakana, same schedule.</b> Practice on convenience-store shelves and menus — <span lang="ja">コーヒー</span>, <span lang="ja">ビール</span>, <span lang="ja">コンビニ</span>. Nearly every katakana word is a loanword you already know.</li>
   </ol>
 
   <div class="afterkana">
@@ -435,24 +484,26 @@
   </div>
 </section>
 
+</main>
+
 <footer>
-  <p>One note on fonts: printed shapes differ slightly from handwritten ones — さ き ふ り are the usual culprits. What you see here is the gothic style used on Japanese signage, which is the version you'll be reading in the wild.</p>
-  <p>Audio: served from files in <code>audio/</code>, generated with Microsoft's neural voices <b>ja-JP-NanamiNeural</b> and <b>ja-JP-KeitaNeural</b> (the “male voice” toggle) — natural timing and pitch. If a clip can't load, the browser's own Japanese voice fills in. Neural TTS is close to native for isolated syllables, but for connected speech and pitch-accent listening practice, still use the human sources listed above.</p>
+  <p>One note on fonts: printed shapes differ slightly from handwritten ones — <span lang="ja">さ き そ ふ り</span> are the usual culprits. What you see here is the gothic style used on Japanese signage, which is the version you'll be reading in the wild.</p>
+  <p>Audio: served from files in <code>audio/</code>, generated with Microsoft's neural voices <b>ja-JP-NanamiNeural</b> and <b>ja-JP-KeitaNeural</b> (the “male voice” and “random voice” toggles) — natural timing and pitch. If a clip can't load, the browser's own Japanese voice fills in. Neural TTS is close to native for isolated syllables, but for connected speech and pitch-accent listening practice, still use the human sources <a href="#/pron">listed in Pronunciation</a>.</p>
   <p>Found a mistake? <a href="https://github.com/QuincyForbes/kana/issues" rel="noopener">Open an issue on GitHub</a> — corrections welcome.</p>
 </footer>
 
 </div>
 
-<script src="js/site.js?v=30"></script>
-<script src="js/store.js?v=30"></script>
-<script src="js/decks.js?v=30"></script>
-<script src="js/srs.js?v=30"></script>
-<script src="js/kana-data.js?v=30"></script>
-<script src="js/guide-data.js?v=30"></script>
-<script src="js/guide-shapes.js?v=30"></script>
-<script src="js/strokes.js?v=30"></script>
-<script src="js/guide-words.js?v=30"></script>
-<script src="js/guide-conj.js?v=30"></script>
-<script src="js/guide.js?v=30"></script>
+<script src="js/site.js?v=31"></script>
+<script src="js/store.js?v=31"></script>
+<script src="js/decks.js?v=31"></script>
+<script src="js/srs.js?v=31"></script>
+<script src="js/kana-data.js?v=31"></script>
+<script src="js/guide-data.js?v=31"></script>
+<script src="js/guide-shapes.js?v=31"></script>
+<script src="js/strokes.js?v=31"></script>
+<script src="js/guide-words.js?v=31"></script>
+<script src="js/guide-conj.js?v=31"></script>
+<script src="js/guide.js?v=31"></script>
 </body>
 </html>

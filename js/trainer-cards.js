@@ -22,14 +22,19 @@ const CARDS = [];
 
 (function buildCharCards() {
   /* を is "o" when spoken but "wo" on most charts and every keyboard; ん is
-     typed "nn" in an IME — accept both rather than mark a right answer wrong */
-  const ALT = { "を": ["wo"], "ん": ["nn"] };
+     typed "nn" in an IME; ぢ/づ have IME spellings di/dzi and du/dzu that
+     shouldn't leak onto じ/ず.                                              */
+  const ALT = {
+    "を": ["wo"], "ん": ["nn"],
+    "ぢ": ["di", "dzi"], "づ": ["du", "dzu"],
+    "ヂ": ["di", "dzi"], "ヅ": ["du", "dzu"],
+  };
   const cells = [GOJU, DAKU, YOON].flatMap((rows) => rows.flatMap(([, row]) => row.filter(Boolean)));
   for (const [h, , r] of cells)
     CARDS.push({ id: "hg-" + h, deck: h.length > 1 ? "Hiragana combos" : "Hiragana", char: h, rom: r, say: h, alt: ALT[h], type: "char" });
   for (const [h, k, r] of cells)
     /* speak the hiragana twin — TTS reads a lone ヲ/ヅ badly */
-    CARDS.push({ id: "kt-" + k, deck: k.length > 1 ? "Katakana combos" : "Katakana", char: k, rom: r, say: h, alt: ALT[h], type: "char" });
+    CARDS.push({ id: "kt-" + k, deck: k.length > 1 ? "Katakana combos" : "Katakana", char: k, rom: r, say: h, alt: ALT[k] || ALT[h], type: "char" });
   for (const [k, r] of EXTRA)
     CARDS.push({ id: "kx-" + k, deck: "Katakana combos", char: k, rom: r, say: k, type: "char" });
 })();
@@ -44,19 +49,20 @@ KANJI.forEach(([kanji, furi, rom, mean, where]) =>
 
 /* ---- personalization: the intro deck fills in YOUR details --------------
    Custom boxes can't be romaji-checked, so those cards flip-grade only.   */
-const YOU = store.get(KEYS.you) || {};
+const YOU = store.getObj(KEYS.you);
 (function personalizeIntro() {
   const fill = (slot, pre, post, preR, postR, val, mean) => {
     const c = CARDS.find((x) => x.slot === slot);
     if (!c) return;
-    c.kana = [...pre, val || "○○", ...post];
-    c.rom = [...preR, "", ...postR];
+    const v = typeof val === "string" ? val.trim() : "";
+    c.kana = [...pre, v || "○○", ...post];
+    c.rom = [...preR, (v && kanaToRomaji(v)) || v || "___", ...postR];
     c.mean = mean;
     c.custom = true;
   };
   const an = (s) => (/^[aeiou]/i.test(s) ? "an" : "a");
   fill("name", ["わ", "た", "し", "は"], ["で", "す"], ["wa", "ta", "shi", "*wa"], ["de", "su"],
-    YOU.name, YOU.name ? `I'm ${YOU.name}` : "I'm ___ — fill in your details in the form above");
+    YOU.name, YOU.name ? `I'm ${YOU.name}` : "I'm ___ — fill in your details under Study → Introducing yourself");
   fill("country", [], ["か", "ら", "き", "ま", "し", "た"], [], ["ka", "ra", "ki", "ma", "shi", "ta"],
     YOU.country, YOU.country ? `I'm from ${YOU.country}` : "I'm from ___");
   fill("job", [], ["で", "す"], [], ["de", "su"],
@@ -65,11 +71,11 @@ const YOU = store.get(KEYS.you) || {};
 
 /* glyph → card id for every kana card, so a box in a phrase can be tied to
    the progress made on that character                                      */
-const CHAR_ID = {};
+const CHAR_ID = Object.create(null);
 CARDS.forEach((c) => { if (c.type === "char") CHAR_ID[c.char] = c.id; });
 
 /* base-46 lookup for cross-links into the guide's chart detail */
-const BASE_LINK = {};
+const BASE_LINK = Object.create(null);
 GOJU.forEach(([, cells]) => cells.forEach((c) => { if (c) { BASE_LINK[c[0]] = c[2]; BASE_LINK[c[1]] = c[2]; } }));
 BASE_LINK["を"] = BASE_LINK["ヲ"] = "wo"; /* the guide keys the particle as wo */
 
@@ -92,11 +98,69 @@ const RESERVED_DECKS = [...COMPOSITE_DECKS, ...DECK_ORDER];
   Decks.replace(cleaned);
   if (cleaned.map((d) => d.name).join("\0") !== before) store.set(KEYS.custom, cleaned);
 }
+const csvCell = (v) => {
+  const s = String(v ?? "");
+  return /[,"\t\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+};
+const splitCSVLine = (line) => {
+  const out = [];
+  let i = 0, n = line.length;
+  while (i <= n) {
+    while (i < n && line[i] === " ") i++;
+    if (line[i] === '"') {
+      i++;
+      let val = "";
+      while (i < n) {
+        if (line[i] === '"') {
+          if (line[i + 1] === '"') { val += '"'; i += 2; }
+          else { i++; break; }
+        } else { val += line[i++]; }
+      }
+      out.push(val.trim());
+      while (i < n && line[i] !== ",") i++;
+      if (line[i] === ",") { i++; if (i === n) out.push(""); }
+      else break;
+    } else {
+      const comma = line.indexOf(",", i);
+      if (comma === -1) { out.push(line.slice(i).trim()); break; }
+      out.push(line.slice(i, comma).trim());
+      i = comma + 1;
+      if (i === n) { out.push(""); break; }
+    }
+  }
+  return out;
+};
+const pruneCardOrphans = (ids) => {
+  if (!ids.length) return;
+  const drop = new Set(ids);
+  for (const key of [KEYS.progress, KEYS.notes]) {
+    const map = store.get(key);
+    if (map && typeof map === "object" && !Array.isArray(map)) {
+      let changed = false;
+      for (const id of drop) {
+        if (Object.hasOwn(map, id)) { delete map[id]; changed = true; }
+      }
+      if (changed) store.set(key, map);
+    }
+  }
+  Decks.list.forEach((d) => {
+    if (Array.isArray(d.refs) && d.refs.some((r) => drop.has(r)))
+      d.refs = d.refs.filter((r) => !drop.has(r));
+  });
+};
 const Custom = {
   get decks() { return Decks.list; },
   set decks(next) { Decks.replace(next); },
   /* CSV edits and removals change the card list itself — save and start over */
-  commit() { store.set(KEYS.custom, Decks.list); location.reload(); },
+  commit() {
+    store.set(KEYS.custom, Decks.list);
+    if (!store.ok) {
+      if (typeof window !== "undefined" && window.kanaToast)
+        window.kanaToast("Storage is blocked — custom deck edits can't reload without losing state.");
+      return;
+    }
+    location.reload();
+  },
   cardsOf(d) {
     const ids = customIds(d);
     return d.cards.map((c, i) => {
@@ -108,21 +172,21 @@ const Custom = {
   },
   parse(text) {
     return String(text).split(/\r?\n/).map((l) => l.trim()).filter(Boolean).map((line) => {
-      const parts = line.includes("\t") ? line.split("\t") : line.split(",");
+      const parts = line.includes("\t") && !line.includes('"') ? line.split("\t") : splitCSVLine(line);
       const f = (parts[0] || "").trim();
       if (!f) return null;
-      if (parts.length >= 3) return { f, r: (parts[1] || "").trim(), m: parts.slice(2).join(",").trim() };
+      if (parts.length >= 3) return { f, r: (parts[1] || "").trim(), m: parts.slice(2).join(", ").trim() };
       return { f, r: "", m: (parts[1] || "").trim() };
     }).filter(Boolean);
   },
   toCSV(d, includeRefs = false) {
-    const lines = d.cards.map((c) => [c.f, c.r, c.m].join(", "));
+    const lines = d.cards.map((c) => [c.f, c.r, c.m].map(csvCell).join(", "));
     if (includeRefs && d.refs?.length) {
       const want = new Set(d.refs);
       CARDS.forEach((c) => {
         if (!want.has(c.id)) return;
         const r = c.type === "kanji" ? c.furi : c.type === "phrase" ? c.kana.join("") : c.type === "custom" ? c.reading : c.char;
-        lines.push([cardJp(c), r, cardGloss(c)].join(", "));
+        lines.push([cardJp(c), r, cardGloss(c)].map(csvCell).join(", "));
       });
     }
     return lines.join("\n");
@@ -130,19 +194,21 @@ const Custom = {
   /* replace a deck's own cards (the CSV editor); what it has collected stays */
   upsert(name, cards) {
     const old = Decks.get(name);
+    const oldIds = old ? customIds(old) : [];
     if (old) old.cards = cards; else Decks.list.push({ name, cards, refs: [] });
+    const nextDeck = Decks.get(name);
+    const nextIds = new Set(customIds(nextDeck));
+    pruneCardOrphans(oldIds.filter((id) => !nextIds.has(id)));
     this.commit();
   },
   remove(i) {
     const [removed] = Decks.list.splice(i, 1);
     if (removed) {
-      const prog = store.get(KEYS.progress);
-      if (prog && typeof prog === "object" && !Array.isArray(prog)) {
-        let changed = false;
-        for (const id of customIds(removed)) {
-          if (Object.hasOwn(prog, id)) { delete prog[id]; changed = true; }
-        }
-        if (changed) store.set(KEYS.progress, prog);
+      pruneCardOrphans(customIds(removed));
+      const sprint = store.getObj(KEYS.sprint);
+      if (Object.hasOwn(sprint, removed.name)) {
+        delete sprint[removed.name];
+        store.set(KEYS.sprint, sprint);
       }
     }
     this.commit();

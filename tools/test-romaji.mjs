@@ -3,8 +3,9 @@
 //   node tools/test-romaji.mjs
 import { loadApp, checker } from './load-app.mjs';
 
-const { checkTyped, spokenRom, answerRom, cardJp, cardGloss } = loadApp();
+const { CARDS, checkTyped, spokenRom, answerRom, cardJp, cardGloss, numToRomaji, numNorm } = loadApp();
 const { is, done } = checker();
+const byId = (id) => CARDS.find((c) => c.id === id);
 
 const phrase = (kana, rom) => ({ type: 'phrase', kana, rom });
 const char = (c, rom) => ({ type: 'char', char: c, rom });
@@ -67,5 +68,59 @@ is(cardGloss(char('し', 'shi')), 'shi', 'cardGloss char');
 /* answerRom passthrough */
 is(answerRom(char('し', 'shi')), 'shi', 'answerRom char');
 is(answerRom(konnichiwa), 'konnichiwa', 'answerRom phrase');
+
+/* geminate tch / tti */
+const dotchi = byId('p:どっち');
+is(checkTyped('dotchi', dotchi), true, 'どっち accepts Hepburn dotchi');
+is(checkTyped('dotti', dotchi), true, 'どっち accepts Kunrei dotti');
+is(checkTyped('docchi', dotchi), true, 'どっち accepts IME docchi');
+
+/* particle を in phrases: wo accepted, omitting を rejected */
+is(checkTyped('mizuwokudasai', byId('p:みずをください')), true, 'みずをください accepts wo');
+is(checkTyped('korewokudasai', byId('p:これをください')), true, 'これをください accepts wo');
+is(checkTyped('eigo hanasemasu ka', byId('p:えいごをはなせますか')), false, 'omitting を in えいごをはなせますか is rejected');
+is(checkTyped('mado aketemo ii desu ka', byId('p:まどをあけてもいいですか')), false, 'omitting を in まどをあけてもいいですか is rejected');
+
+/* no false positives from vowel collapse */
+is(checkTyped('ou', byId('hg-お')), false, 'お rejects ou');
+is(checkTyped('ie', byId('p:いいえ')), false, 'いいえ rejects ie');
+is(checkTyped('biru', byId('p:ビール')), false, 'ビール rejects biru');
+is(checkTyped('toukyounikimasu', byId('p:とうきょうにいきます')), false, 'とうきょうにいきます rejects toukyounikimasu');
+
+/* IME nn and Traditional Hepburn mb/mp */
+is(checkTyped('kinnyoubi', byId('p:きんようび')), true, 'きんようび accepts IME nn');
+is(checkTyped('sumimasenn', byId('p:すみません')), true, 'すみません accepts trailing IME nn');
+is(checkTyped('kombanwa', byId('p:こんばんは')), true, 'こんばんは accepts Traditional Hepburn mb');
+is(checkTyped('kombini', byId('p:コンビニ')), true, 'コンビニ accepts Traditional Hepburn mb');
+
+/* full-width ASCII, IME punctuation, custom kanji front */
+is(checkTyped('ｋｏｎｎｉｃｈｉｗａ', konnichiwa), true, 'full-width ASCII romaji accepted');
+is(checkTyped('おげんきですか？', byId('p:おげんきですか')), true, 'IME punctuation stripped');
+is(checkTyped('日本', custom), true, 'custom card accepts kanji front');
+
+/* じ/ず vs ぢ/づ strict separation when reading, folded in listen mode */
+is(checkTyped('di', byId('hg-じ')), false, 'じ rejects di');
+is(checkTyped('du', byId('hg-ず')), false, 'ず rejects du');
+is(checkTyped('di', byId('hg-ぢ')), true, 'ぢ accepts di');
+is(checkTyped('dzi', byId('hg-ぢ')), true, 'ぢ accepts dzi');
+is(checkTyped('du', byId('hg-づ')), true, 'づ accepts du');
+is(checkTyped('dzu', byId('hg-づ')), true, 'づ accepts dzu');
+is(checkTyped('じ', byId('hg-ぢ'), { listen: true }), true, 'listen mode folds じ → ぢ');
+is(checkTyped('ぢ', byId('hg-じ'), { listen: true }), true, 'listen mode folds ぢ → じ');
+is(checkTyped('ぢ', byId('hg-じ')), false, 'non-listen mode rejects ぢ for じ');
+is(checkTyped('ず', byId('hg-づ'), { listen: true }), true, 'listen mode folds ず → づ');
+is(checkTyped('づ', byId('hg-ず'), { listen: true }), true, 'listen mode folds づ → ず');
+is(checkTyped('お', byId('hg-を'), { listen: true }), true, 'listen mode folds お → を');
+is(checkTyped('を', byId('hg-お'), { listen: true }), true, 'listen mode folds を → お');
+is(checkTyped('を', byId('hg-お')), false, 'non-listen mode rejects を for お');
+
+/* numToRomaji / numNorm extensions */
+is(numToRomaji(0), 'zero', '0 → zero');
+is(numToRomaji(11000), 'ichimanissen', '11000 → ichimanissen');
+is(numNorm('jū'), numNorm('juu'), 'numNorm accepts macrons (jū)');
+is(numNorm('iti'), numNorm('ichi'), 'numNorm accepts Kunrei (iti)');
+is(numNorm('issen'), numNorm(numToRomaji(1000)), 'numNorm equates issen and sen');
+is(numNorm('ichiman issen'), numNorm(numToRomaji(11000)), 'numNorm handles ichiman issen');
+is(numNorm('にひゃく'), numNorm(numToRomaji(200)), 'numNorm accepts kana input (にひゃく)');
 
 done();

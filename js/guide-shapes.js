@@ -12,14 +12,14 @@ const DOT = 'fill="var(--shu)" stroke="none"';                         /* eyes, 
 const WATER = '<path d="M6 101 Q30 93 54 101 Q78 108 102 98"/>';
 return {
   a: {
-    /* あ — an apple: the loop is the fruit, the cross is the stem */
-    h: `<circle cx="51" cy="68" r="28"/><path d="M50 20 Q62 6 74 14 Q64 26 50 20Z"/>`,
-    /* ア — an axe head with the handle slanting off */
-    k: `<path d="M20 20 Q52 8 86 14 L74 46 Q50 36 24 38Z"/>`,
+    /* あ — an almond hanging from a crossed twig */
+    h: `<ellipse cx="50" cy="68" rx="26" ry="22"/><path d="M50 20 Q62 6 74 14 Q64 26 50 20Z"/>`,
+    /* ア — an art easel frame seen from the side */
+    k: `<rect x="26" y="6" width="52" height="16" rx="2" transform="rotate(-7 52 14)"/><path d="M56 44 L76 92 M36 74 H68"/>`,
   },
   i: {
-    /* い — two icicles hanging off a gutter */
-    h: `<path d="M8 20 H102"/><path d="M14 22 L26 78 L34 22"/><path d="M68 22 L88 76 L96 22"/>`,
+    /* い — two eels swimming side by side, one longer */
+    h: `<circle cx="23" cy="36" r="2.2" ${DOT}/><circle cx="77" cy="43" r="2.2" ${DOT}/>${WATER}`,
     /* イ — an easel leg propping up a canvas */
     k: `<rect x="62" y="4" width="34" height="26" rx="2"/><path d="M58 96 L46 106 M58 96 L70 106"/>`,
   },
@@ -30,7 +30,7 @@ return {
     k: `<path d="M30 62 V100 H74 V66"/><rect x="46" y="78" width="12" height="22"/><path d="M57 10 Q63 5 59 0"/>`,
   },
   e: {
-    /* え — a swan: long neck, flat back on the water */
+    /* え — an egret: long neck, flat back on the water */
     h: `<circle cx="47" cy="25" r="2.6" ${DOT}/><path d="M40 14 L27 12 L38 22"/>${WATER}`,
     /* エ — an I-beam girder hanging from a crane cable */
     k: `<path d="M56 0 V24"/><path d="M56 24 Q47 27 53 33"/>`,
@@ -80,7 +80,7 @@ return {
   shi: {
     /* し — a shoehorn curving up at the heel */
     h: `<path d="M22 60 Q16 100 50 101 H95 Q99 86 85 80"/><path d="M22 60 H47"/>`,
-    /* シ — a smiley tipped left: two eyes and a wink */
+    /* シ — a big smiley face tipped left: two eyes and a smile sweeping up */
     k: `<circle cx="56" cy="54" r="48"/>`,
   },
   su: {
@@ -116,13 +116,13 @@ return {
   tsu: {
     /* つ — a tsunami curling over */
     h: `<path d="M6 100 Q30 92 52 100 Q76 107 104 97"/><circle cx="90" cy="26" r="2.6" ${DOT}/><circle cx="99" cy="41" r="2.6" ${DOT}/>`,
-    /* ツ — the same wave with three droplets flying off */
-    k: `<circle cx="24" cy="38" r="12"/><circle cx="50" cy="31" r="12"/><path d="M6 101 Q30 93 52 101 Q76 108 104 98"/>`,
+    /* ツ — a tsunami wave with two droplets flying off the top */
+    k: `<circle cx="22" cy="24" r="3" ${DOT}/><circle cx="46" cy="16" r="3" ${DOT}/><path d="M6 101 Q30 93 52 101 Q76 108 104 98"/>`,
   },
   te: {
     /* て — a telephone pole with the wire drooping */
     h: `<path d="M19 10 V106"/><path d="M10 19 H28"/>`,
-    /* テ — a TV antenna on a roof */
+    /* テ — a television antenna on a roof */
     k: `<path d="M4 108 L42 90 L102 108"/><path d="M84 7 Q94 15 88 28 M93 2 Q106 15 97 33"/>`,
   },
   to: {
@@ -188,8 +188,8 @@ return {
   ho: {
     /* ほ — the は house plus an antenna: Santa on the roof */
     h: `<path d="M6 28 L52 -1 L102 24"/><text x="70" y="108" font-size="12" ${T}>ho ho</text>`,
-    /* ホ — a totem pole with two arms */
-    k: `<rect x="42" y="-1" width="24" height="17"/><path d="M49 7 h2 M57 7 h2"/><path d="M24 97 H82"/>`,
+    /* ホ — a holy cross with two sparks shining underneath */
+    k: `<ellipse cx="54" cy="9" rx="16" ry="5"/><path d="M16 54 L22 60 M12 68 L19 68 M92 48 L86 54 M96 62 L89 62"/>`,
   },
   ma: {
     /* ま — Mama with two arms out and a bun in her hair */
@@ -212,13 +212,13 @@ return {
   me: {
     /* め — an eye with a lash: め means eye */
     h: `<circle cx="58" cy="62" r="7.5" ${DOT}/><path d="M62 18 L64 5 M77 26 L86 15"/>`,
-    /* メ — X marks the spot on a treasure map */
-    k: `<rect x="7" y="7" width="96" height="96" rx="4"/><path d="M14 30 Q30 46 42 34" stroke-dasharray="4 4"/>`,
+    /* メ — a scar slashed across an eye: me means eye */
+    k: `<path d="M12 54 Q54 22 96 54 Q54 86 12 54Z"/><circle cx="54" cy="54" r="10"/>`,
   },
   mo: {
     /* も — a fishing hook with two more worms on it */
     h: `<path d="M49 12 V-4"/><circle cx="49" cy="14" r="3"/><path d="M80 58 L71 50"/>`,
-    /* モ — the same hook, straightened out */
+    /* モ — the same fishing hook with two more worms, straightened out */
     k: `<path d="M50 21 V-2"/><circle cx="50" cy="24" r="3"/>`,
   },
   ya: {
@@ -228,16 +228,16 @@ return {
     k: `${WATER}<path d="M42 20 L90 83 H55"/>`,
   },
   yu: {
-    /* ゆ — a yo-yo at the end of its string */
-    h: `<circle cx="54" cy="52" r="36"/><path d="M58 16 V-4"/>`,
+    /* ゆ — a unique fish swimming right in a U-turn loop */
+    h: `<circle cx="74" cy="48" r="2.8" ${DOT}/><path d="M88 54 L96 49 M88 56 L96 61"/><circle cx="101" cy="36" r="2.5"/><circle cx="104" cy="24" r="3.5"/>`,
     /* ユ — a U-magnet lying on its side */
     k: `<path d="M22 28 L9 21 M22 36 H7 M22 44 L9 51"/>`,
   },
   yo: {
     /* よ — someone doing yoga, folded over their knees */
     h: `<circle cx="55" cy="6" r="6.5"/><path d="M10 105 H100"/>`,
-    /* ヨ — a comb with three teeth */
-    k: `<path d="M27 30 Q16 35 5 28 M27 53 Q16 58 5 51 M22 79 Q12 84 3 77"/>`,
+    /* ヨ — a backwards E: three yoga mats stacked on shelves */
+    k: `<ellipse cx="26" cy="31" rx="5" ry="7"/><ellipse cx="26" cy="54" rx="5" ry="7"/><ellipse cx="21" cy="79" rx="5" ry="7"/>`,
   },
   ra: {
     /* ら — a rabbit sitting up, one ear laid back */
@@ -272,20 +272,20 @@ return {
   wa: {
     /* わ — a whale with a curl of spout */
     h: `<path d="M72 34 Q66 15 53 18 M74 34 Q82 15 95 20"/><circle cx="79" cy="58" r="2.6" ${DOT}/>`,
-    /* ワ — an open mouth: wah! */
-    k: `<path d="M88 22 L100 12 M92 36 H106 M88 50 L100 60"/>`,
+    /* ワ — an open mouth: wah! (shout lines from the open bottom-left) */
+    k: `<path d="M26 66 L10 62 M24 78 L8 82 M29 90 L15 101"/>`,
   },
   wo: {
     /* を — an ox with horns, dragging a yoke behind it */
     h: `<path d="M38 22 Q25 8 35 -2 M62 18 Q75 6 67 -3"/>`,
-    /* ヲ — essentially never used: recognise it, don't drill it */
+    /* ヲ — rare (stylised/manga): like フ with a middle bar */
     k: `<circle cx="55" cy="56" r="49" stroke-dasharray="3 6"/>`,
   },
   n: {
     /* ん — a lazy cursive n */
     h: `<text x="74" y="38" font-size="30" font-style="italic" ${T}>n</text>`,
     /* ン — a wink: one eye, one lash sweeping up */
-    k: `<circle cx="56" cy="56" r="49"/><circle cx="75" cy="30" r="4" ${DOT}/>`,
+    k: `<circle cx="56" cy="56" r="49"/>`,
   },
 };
 })();

@@ -9,15 +9,17 @@
 :root{
   color-scheme:light;
   --c-paper:#F2F3EE; --c-surface:#FCFCF9; --c-line:#AFC0B2; --c-faint:#D6DFD7;
+  --c-input-border:#748778;
   --c-ink:#1B221E; --c-soft:#5D675F;
   --c-green:#2E7D4F; --c-blue:#2F5FBE; --c-red:#BE3A22; --c-on-red:#fff;
   --site-width:1080px; --site-gutter:20px;
-  --site-display:"Zen Old Mincho",'Hiragino Mincho ProN','Yu Mincho',Georgia,serif;
-  --site-body:"Zen Kaku Gothic New",'Hiragino Sans','Yu Gothic',system-ui,sans-serif;
+  --site-display:"Zen Old Mincho",'Noto Serif JP','Hiragino Mincho ProN','Yu Mincho',Georgia,serif;
+  --site-body:"Zen Kaku Gothic New",'Noto Sans JP','Hiragino Sans','BIZ UDPGothic','Yu Gothic','Meiryo',system-ui,sans-serif;
 }
 :root[data-theme="dark"]{
   color-scheme:dark;
   --c-paper:#141814; --c-surface:#1C221D; --c-line:#3C4A40; --c-faint:#222922;
+  --c-input-border:#647568;
   --c-ink:#E7ECE7; --c-soft:#A4B1A6;
   --c-green:#7FD3A0; --c-blue:#8FB9F7; --c-red:#E37A62; --c-on-red:#141814;
 }
@@ -30,7 +32,8 @@ body{
 /* paper is white in print, whatever the screen theme */
 @media print{
   :root,:root[data-theme="dark"]{
-    --c-paper:#fff; --c-surface:#fff; --c-line:#AFC0B2; --c-faint:#DDE4DD; --c-ink:#1B221E; --c-soft:#5D675F;
+    --c-paper:#fff; --c-surface:#fff; --c-line:#AFC0B2; --c-faint:#DDE4DD; --c-input-border:#748778;
+    --c-ink:#1B221E; --c-soft:#5D675F;
     --c-green:#2E7D4F; --c-blue:#2F5FBE; --c-red:#BE3A22; --c-on-red:#fff;
   }
   body{background:#fff}
@@ -41,13 +44,23 @@ body{
   --sb-surface:var(--c-surface); --sb-paper:var(--c-paper);
 }
 
+/* ---------- shared a11y: skip link & focus ring ---------- */
+.skip{
+  position:absolute;left:-9999px;top:0;z-index:250;
+  background:var(--c-ink);color:var(--c-paper);padding:10px 16px;
+  text-decoration:none;font-family:var(--site-body);font-size:14px;
+}
+.skip:focus{left:8px;top:8px}
+:is(a,button,input,select,textarea,summary):focus-visible{outline:2px solid var(--c-red);outline-offset:2px}
+
 /* ---------- site header: identical on every page ---------- */
 /* Full width, its contents on the same 1080px column whatever the page
    beneath it uses, in its own fonts — so nothing about it shifts as you
    move between pages.                                                     */
 .sitebar{
   display:flex;align-items:center;gap:6px;min-height:56px;
-  padding:8px max(var(--site-gutter),calc((100% - var(--site-width)) / 2 + var(--site-gutter)));
+  padding:8px max(var(--site-gutter),env(safe-area-inset-right),calc((100% - var(--site-width)) / 2 + var(--site-gutter)))
+          8px max(var(--site-gutter),env(safe-area-inset-left),calc((100% - var(--site-width)) / 2 + var(--site-gutter)));
   background:var(--c-paper);border-bottom:1px solid var(--c-line);
   font-family:var(--site-body);font-size:16px;line-height:1.5;
 }
@@ -56,37 +69,56 @@ body{
   font-family:var(--site-display);
   font-weight:700;font-size:21px;line-height:1;letter-spacing:.14em;white-space:nowrap;
 }
-.sitebar .brand span{color:var(--sb-accent)}
+.sitebar .brand .accent{color:var(--sb-accent)}
 .sitebar nav{display:flex;gap:2px;align-items:center}
 .sitebar nav a{
   font-size:12px;letter-spacing:.09em;text-transform:uppercase;text-decoration:none;white-space:nowrap;
   padding:9px 11px;border-radius:3px;color:var(--sb-soft);font-weight:500;
   transition:color .12s ease,background .12s ease;
 }
-.sitebar nav a:hover{color:var(--sb-ink);background:var(--sb-line)}
+.sitebar nav a .nav-due{
+  display:inline-flex;align-items:center;justify-content:center;
+  min-width:16px;height:16px;padding:0 4px;margin-left:5px;border-radius:8px;
+  background:var(--c-red);color:var(--c-on-red);font-size:10px;font-weight:700;
+  letter-spacing:0;line-height:1;vertical-align:1px;
+}
 /* marked by colour and underline only — a bolder weight would nudge the row sideways from page to page */
 .sitebar nav a[aria-current="page"]{color:var(--sb-ink);box-shadow:inset 0 -2px 0 var(--sb-accent);border-radius:3px 3px 0 0}
 .themebtn{
   appearance:none;flex:none;width:38px;height:38px;margin-left:4px;padding:0;display:grid;place-items:center;
-  border:1px solid var(--sb-line);border-radius:50%;background:var(--sb-surface);color:var(--sb-soft);cursor:pointer;
+  border:1px solid var(--c-line);border-radius:50%;background:var(--sb-surface);color:var(--sb-soft);cursor:pointer;
   transition:color .12s ease,border-color .12s ease,transform .08s ease;
 }
-.themebtn:hover{color:var(--sb-ink);border-color:var(--sb-soft)}
 .themebtn svg{width:18px;height:18px;display:block}
 /* show the icon of the theme the button switches TO */
 .themebtn .sun{display:none}
 :root[data-theme="dark"] .themebtn .sun{display:block}
 :root[data-theme="dark"] .themebtn .moon{display:none}
-.sitebar a:focus-visible,.themebtn:focus-visible{outline:2px solid var(--shu,#BE3A22);outline-offset:2px}
+.sitebar a:focus-visible,.themebtn:focus-visible{outline:2px solid var(--c-red);outline-offset:2px}
+@media (hover:hover){
+  .sitebar nav a:hover{color:var(--sb-ink);background:var(--sb-line)}
+  .themebtn:hover{color:var(--sb-ink);border-color:var(--sb-soft)}
+}
 @media (max-width:420px){
   .sitebar nav a{padding:9px 8px;letter-spacing:.06em}
   .sitebar .brand{font-size:19px}
 }
-@media (pointer:coarse){
-  .sitebar nav a{padding-top:13px;padding-bottom:13px}
-  .themebtn{width:44px;height:44px}
+@media (max-width:380px){
+  :root{--site-gutter:12px}
+  .sitebar{gap:4px}
+  .sitebar nav a{padding:9px 6px;font-size:11px;letter-spacing:.04em}
+  .sitebar .brand{font-size:18px;padding-right:4px}
+  .themebtn{width:34px;height:34px;margin-left:2px}
 }
-@media print{.sitebar,.toasts{display:none!important}}
+@media (pointer:coarse){
+  .sitebar .brand{min-height:44px;display:inline-flex;align-items:center}
+  .sitebar nav a{padding-top:13px;padding-bottom:13px;min-height:44px;display:inline-flex;align-items:center}
+  .themebtn{width:44px;height:44px}
+  .deckmenu label{min-height:44px;padding:10px 2px}
+  .deckmenu .dm-new button{min-height:44px;padding:8px 12px}
+  .deckmenu .dm-new input{min-height:44px}
+}
+@media print{.sitebar,.toasts,.deckmenu{display:none!important}}
 
 /* ---------- toasts: quiet confirmation that something happened ---------- */
 .toasts{position:fixed;left:50%;bottom:calc(22px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:200;
@@ -99,11 +131,11 @@ body{
 @keyframes toastIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 /* pages with a fixed bottom tab bar lift the toasts clear of it */
 @media (max-width:720px){body.has-bottomnav .toasts{bottom:calc(74px + env(safe-area-inset-bottom))}}
-@media (prefers-reduced-motion:reduce){.toast{animation:none}}
 
 /* ---------- "add to a deck" popover (js/decks.js) ---------- */
 .deckmenu{
-  position:fixed;z-index:300;width:max-content;min-width:216px;max-width:min(300px,calc(100vw - 16px));max-height:60vh;overflow:auto;
+  position:fixed;z-index:300;width:max-content;min-width:216px;max-width:min(300px,calc(100vw - 16px));
+  max-height:60vh;max-height:60dvh;overflow:auto;
   background:var(--sb-surface);color:var(--sb-ink);border:1px solid var(--sb-soft);border-radius:4px;padding:10px 12px;
   box-shadow:0 12px 34px rgba(10,16,12,.28);font-size:13.5px;line-height:1.4;text-align:left;
 }
@@ -114,13 +146,24 @@ body{
 .deckmenu label i{font-style:normal;font-size:11px;color:var(--sb-soft)}
 .deckmenu input[type=checkbox]{flex:none;width:17px;height:17px;margin:0;accent-color:var(--sb-accent)}
 .deckmenu .dm-empty,.deckmenu .dm-note{padding:4px 0;font-size:12.5px;color:var(--sb-soft)}
-.deckmenu .dm-note{color:var(--shu,#BE3A22)}
-.deckmenu .dm-new{display:flex;gap:6px;margin-top:8px;padding-top:9px;border-top:1px solid var(--sb-line)}
-.deckmenu .dm-new input{flex:1;min-width:0;font:inherit;font-size:16px;padding:6px 8px;border:1px solid var(--sb-line);
+.deckmenu .dm-note{color:var(--c-red)}
+.deckmenu .dm-new{display:flex;gap:6px;margin-top:8px;padding-top:9px;border-top:1px solid var(--c-line)}
+.deckmenu .dm-new input{flex:1;min-width:0;font:inherit;font-size:16px;padding:6px 8px;border:1px solid var(--c-input-border);
   background:var(--sb-paper);color:var(--sb-ink);border-radius:2px}
 .deckmenu .dm-new button{font:inherit;font-size:12.5px;padding:6px 11px;border:1px solid var(--sb-accent);
   background:var(--sb-accent);color:var(--sb-paper);border-radius:2px;cursor:pointer}
-.deckmenu :focus-visible{outline:2px solid var(--shu,#BE3A22);outline-offset:2px}
+.deckmenu :focus-visible{outline:2px solid var(--c-red);outline-offset:2px}
+
+/* ---------- reduced motion ---------- */
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{
+    animation-duration:.01ms!important;
+    animation-iteration-count:1!important;
+    transition-duration:.01ms!important;
+    scroll-behavior:auto!important;
+  }
+  button:active,a.card:hover,.resume:hover,.speak.on{transform:none!important}
+}
 
 /* ---------- helpers ---------- */
 /* the hidden attribute always wins, whatever display a class sets */
