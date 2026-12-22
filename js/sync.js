@@ -84,11 +84,18 @@ const SyncKit = (() => {
     const rawYou = useLive ? store.getObj(KEYS.you) : payload.you;
 
     const prog = (typeof cleanProg === "function" ? cleanProg(rawProg) : null) || {};
-    const custom = Array.isArray(rawCustom)
+    const rawCustomList = Array.isArray(rawCustom)
       ? (typeof cleanDecks === "function"
           ? cleanDecks(rawCustom, typeof RESERVED_DECKS !== "undefined" ? RESERVED_DECKS : [])
           : rawCustom)
       : [];
+    const custom = rawCustomList
+      .map((d) => ({
+        name: d.name,
+        cards: Array.isArray(d.cards) ? d.cards : [],
+        refs: Array.isArray(d.refs) ? d.refs.slice().sort() : [],
+      }))
+      .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
     const days = typeof cleanDays === "function"
       ? cleanDays(rawDays)
       : (rawDays && typeof rawDays === "object" && !Array.isArray(rawDays) ? rawDays : {});

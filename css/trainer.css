@@ -679,6 +679,7 @@ body.no-m .dlg-en{display:none}
 /* touch: every control at least a 44px fingertip target */
 @media (pointer:coarse){
   .tab,.tog,.ghostbtn,.hello button,.youform button,.secnav .sn,.panel button,.minibtn,.qbtns-4 .qb,.btile,.dlg-fbtn,.sh-pill,.kbd-close,.opt select,.opt input,#sh-dlg-pick,.ap-chip,.ap-go,.ap-backup,.ap-toggle,#qsync-in,#qlog-why{min-height:44px}
+  .ap-toggle{min-width:44px}
   button.meaning{min-height:44px;padding:10px 0}
   .dlg-body{min-height:44px}
   .dlg-add{width:44px;height:44px;font-size:18px}

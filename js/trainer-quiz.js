@@ -131,7 +131,15 @@ const Quiz = (() => {
   function reveal(verdict) { captureRT(); S.reveal(verdict); render(); }
   /* out of an introduction: on to the next card, or straight to "known" */
   function learned() { S.learned(); show(); }
-  function knowIt() { S.knowIt(); show(); updateDueBadge(); }
+  function recordAutoSrs() {
+    if (typeof AutoPilot === "undefined") return;
+    let r = AutoPilot.record("srs", 1, 10);
+    if (!r?.justCompleted && !AutoPilot.today().steps?.srs && S.stats().due === 0 && !session.current) {
+      r = AutoPilot.markDone("srs");
+    }
+    if (r?.justCompleted) toast("Daily reviews done (1/4) — click Next in Today's Plan!");
+  }
+  function knowIt() { S.knowIt(); recordAutoSrs(); show(); updateDueBadge(); }
 
   /* ---- 60s sprint: the session picks and grades, the clock lives here ---- */
   let clock = null, left = 0;
@@ -201,11 +209,7 @@ const Quiz = (() => {
     else {
       if (typeof AutoPilot !== "undefined") {
         if (!wasPractice) {
-          let r = AutoPilot.record("srs", 1, 10);
-          if (!r?.justCompleted && !AutoPilot.today().steps?.srs && S.stats().due === 0 && !session.current) {
-            r = AutoPilot.markDone("srs");
-          }
-          if (r?.justCompleted) toast("Daily reviews done (1/4) — click Next in Today's Plan!");
+          recordAutoSrs();
         } else if (!session.practice) {
           const r = AutoPilot.markDone("drill");
           if (r?.justCompleted) toast("Weakness drill done (2/4)!");
@@ -831,6 +835,10 @@ const Quiz = (() => {
     if ($("qpreset")) {
       on("qpreset", "click", () => {
         if (typeof AutoPilot === "undefined") return;
+        if (AutoPilot.isOptimal()) {
+          toast("Research-optimal settings are already active");
+          return;
+        }
         AutoPilot.applyOptimal();
         const preset = typeof AutoPilot.optimalPreset === "function"
           ? AutoPilot.optimalPreset()

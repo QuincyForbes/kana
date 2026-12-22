@@ -247,6 +247,27 @@ const AutoPilot = (() => {
     const now = new Date();
     const dtStamp = `${now.getUTCFullYear()}${pad2(now.getUTCMonth() + 1)}${pad2(now.getUTCDate())}T${pad2(now.getUTCHours())}${pad2(now.getUTCMinutes())}${pad2(now.getUTCSeconds())}Z`;
     const dtStart = `${now.getFullYear()}${pad2(now.getMonth() + 1)}${pad2(now.getDate())}T${pad2(h)}${pad2(m)}00`;
+    const escIcsText = (s) => String(s).replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,");
+    const foldIcsLine = (line) => {
+      if (line.length <= 75) return line;
+      const parts = [];
+      let cur = "";
+      let octets = 0;
+      for (const ch of line) {
+        const len = ch.charCodeAt(0) < 0x80 ? 1 : ch.charCodeAt(0) < 0x800 ? 2 : ch.codePointAt(0) > 0xffff ? 4 : 3;
+        const limit = parts.length ? 74 : 75;
+        if (octets + len > limit && cur) {
+          parts.push(cur);
+          cur = ch;
+          octets = len;
+        } else {
+          cur += ch;
+          octets += len;
+        }
+      }
+      if (cur) parts.push(cur);
+      return parts.join("\r\n ");
+    };
     const lines = [
       "BEGIN:VCALENDAR",
       "VERSION:2.0",
@@ -260,7 +281,7 @@ const AutoPilot = (() => {
       "RRULE:FREQ=DAILY",
       "SUMMARY:Japanese — 20-min Kana Auto-Plan",
       `URL:${safeUrl}`,
-      `DESCRIPTION:Daily 20-minute Japanese study plan: SRS reviews\\, weakness / ear drill\\, graded dialogue\\, and shadowing. Start here: ${safeUrl}`,
+      `DESCRIPTION:Daily 20-minute Japanese study plan: SRS reviews\\, weakness / ear drill\\, graded dialogue\\, and shadowing. Start here: ${escIcsText(safeUrl)}`,
       "BEGIN:VALARM",
       "ACTION:DISPLAY",
       "TRIGGER:-PT0M",
@@ -269,7 +290,7 @@ const AutoPilot = (() => {
       "END:VEVENT",
       "END:VCALENDAR",
     ];
-    return lines.join("\r\n") + "\r\n";
+    return lines.map(foldIcsLine).join("\r\n") + "\r\n";
   }
 
   function downloadIcs(opts) {

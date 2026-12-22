@@ -84,15 +84,16 @@ const AP_STEPS = [
 
 function computeWeaknesses() {
   const g = Confuse.glyphs();
+  const active = (c) => !QuizSession.isSuspended(c.id) && !QuizSession.isBuried(c.id);
   const mixCards = CARDS.filter((c) =>
-    c.type === "char" && !QuizSession.isSuspended(c.id)
+    c.type === "char" && active(c)
     && (g.has(c.char) || g.has(H2K[c.char] || K2H[c.char] || ""))
   );
   const mixPairs = typeof Confuse.top === "function" ? Confuse.top(10) : Confuse.pairs().slice(0, 10);
   const mixes = mixCards.length ? mixPairs.length : 0;
-  const slowCards = typeof QuizSession.slowKnown === "function" ? QuizSession.slowKnown(2500) : [];
+  const slowCards = (typeof QuizSession.slowKnown === "function" ? QuizSession.slowKnown(2500) : []).filter(active);
   const lapsedCards = CARDS
-    .filter((c) => (Srs.record(c.id)?.l || 0) >= 3 && !QuizSession.isSuspended(c.id))
+    .filter((c) => (Srs.record(c.id)?.l || 0) >= 3 && active(c))
     .sort((a, b) => (Srs.record(b.id)?.l || 0) - (Srs.record(a.id)?.l || 0));
   return {
     mixes,
@@ -214,6 +215,9 @@ function runAutoStep(step) {
       return;
     }
     if (pick?.href) {
+      if (!modeInitialized || /^#(auto|drill\/weak)$/i.test(location.hash)) {
+        history.replaceState(null, "", "#quiz");
+      }
       location.href = pick.href;
       return;
     }
@@ -299,7 +303,7 @@ const MODES = ["study", "quiz", "shadow", "progress"];
 const parseHash = () => {
   const raw = location.hash.slice(1);
   if (raw.startsWith("sync=")) {
-    return { sync: safeDecode(raw.slice(5)) };
+    return { sync: raw };
   }
   const [mode, arg, sub] = raw.split("/").map(safeDecode);
   if (mode === "auto") return { auto: "next" };
