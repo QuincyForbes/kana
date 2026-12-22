@@ -8,6 +8,8 @@
 const Conj = (() => {
   const uniq = (arr) => [...new Set(arr.filter(Boolean))];
   const asArr = (v) => (Array.isArray(v) ? v : v ? [v] : []);
+  const escHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const wrapJa = (s) => escHtml(s).replace(/([\u3040-\u30FF\u4E00-\u9FFFー〜]+)/g, '<span lang="ja">$1</span>');
 
   /* Godan ending transformation table (dictionary-form ending -> stems & forms) */
   const GODAN = {
@@ -160,19 +162,19 @@ const Conj = (() => {
     const baseRule = a.customRule || "い-adjective: drop the final い before adding the ending.";
     const exc = !!a.exc;
     return [
-      { base: a.base, mean: a.mean, target: `negative (not ${a.mean})`, cat: "adj", exc,
+      { base: a.base, mean: a.mean, target: `polite negative (not ${a.mean})`, cat: "adj", exc,
         kana: stemH + "くないです", rom: a.romStem + "kunai desu",
         altKana: mk(["くないです", "くありません"]),
         altRom: mkRom(["kunai desu", "ku arimasen"]),
         hint: `${baseRule} Negative: stem + くないです (or くありません).`,
         rule: `${baseRule} Negative: stem + くないです (or くありません).` },
-      { base: a.base, mean: a.mean, target: `past (was ${a.mean})`, cat: "adj", exc,
+      { base: a.base, mean: a.mean, target: `polite past (was ${a.mean})`, cat: "adj", exc,
         kana: stemH + "かったです", rom: a.romStem + "katta desu",
         altKana: mk(["かったです"]),
         altRom: mkRom(["katta desu"]),
         hint: `${baseRule} Past: stem + かったです.`,
         rule: `${baseRule} Past: stem + かったです.` },
-      { base: a.base, mean: a.mean, target: `past negative (wasn't ${a.mean})`, cat: "adj", exc,
+      { base: a.base, mean: a.mean, target: `polite past negative (wasn't ${a.mean})`, cat: "adj", exc,
         kana: stemH + "くなかったです", rom: a.romStem + "kunakatta desu",
         altKana: mk(["くなかったです", "くありませんでした"]),
         altRom: mkRom(["kunakatta desu", "ku arimasen deshita"]),
@@ -191,19 +193,19 @@ const Conj = (() => {
       : "な-adjective: conjugates like a noun with です.";
     const exc = !!a.deceptive;
     return [
-      { base: a.base, mean: a.mean, target: `negative (not ${cleanMean})`, cat: "adj", exc,
+      { base: a.base, mean: a.mean, target: `polite negative (not ${cleanMean})`, cat: "adj", exc,
         kana: a.base + "じゃないです", rom: a.rom + " janai desu",
         altKana: mk(["じゃないです", "じゃありません", "ではありません", "ではないです"]),
         altRom: [a.rom + " ja arimasen", a.rom + " dewa arimasen", a.rom + " dewa nai desu", a.rom + " deha arimasen", a.rom + " deha nai desu"],
         hint: `${baseRule} Negative: + じゃないです / じゃありません / ではありません.`,
         rule: `${baseRule} Negative: + じゃないです / じゃありません / ではありません.` },
-      { base: a.base, mean: a.mean, target: `past (was ${cleanMean})`, cat: "adj", exc,
+      { base: a.base, mean: a.mean, target: `polite past (was ${cleanMean})`, cat: "adj", exc,
         kana: a.base + "でした", rom: a.rom + " deshita",
         altKana: mk(["でした"]),
         altRom: [],
         hint: `${baseRule} Past: + でした.`,
         rule: `${baseRule} Past: + でした.` },
-      { base: a.base, mean: a.mean, target: `past negative (wasn't ${cleanMean})`, cat: "adj", exc,
+      { base: a.base, mean: a.mean, target: `polite past negative (wasn't ${cleanMean})`, cat: "adj", exc,
         kana: a.base + "じゃなかったです", rom: a.rom + " janakatta desu",
         altKana: mk(["じゃなかったです", "じゃありませんでした", "ではありませんでした", "ではなかったです"]),
         altRom: [a.rom + " ja arimasen deshita", a.rom + " dewa arimasen deshita", a.rom + " dewa nakatta desu", a.rom + " deha arimasen deshita", a.rom + " deha nakatta desu"],
@@ -293,7 +295,7 @@ const Conj = (() => {
   /* Exact forms verified to exist in tools/texts.json (audio/ja/ & audio/ja-m/) */
   const RECORDED = new Set([
     "たべます", "みます", "ねます", "のみます", "かいます", "はなします",
-    "かえります", "いきます", "します", "きます",
+    "かえります", "いきます", "します", "きます", "しりません",
     "たかくないです", "かんたんじゃないです", "きて", "かった",
   ]);
 
@@ -361,15 +363,16 @@ const Conj = (() => {
     const list = filteredPool();
     if (!list.length) return;
     const weakList = list.filter((x) => weak[itemKey(x)] > 0);
+    const weakOther = weakList.filter((x) => x !== cur);
     let source = list;
-    if (weakList.length > 0 && Math.random() < 0.4) {
-      source = weakList;
+    if (weakOther.length && Math.random() < 0.4) {
+      source = weakOther;
     }
     const candidates = source.length > 1 ? source.filter((x) => x !== cur) : source;
     cur = candidates[Math.floor(Math.random() * candidates.length)];
 
     const q = el("conj-q"), inp = el("conj-in"), v = el("conj-verdict"), hb = el("conj-hint-box"), hbtn = el("conj-hint");
-    if (q) q.innerHTML = `<b lang="ja">${cur.base}</b> <span>(${cur.mean})</span> → <em>${cur.target}</em>`;
+    if (q) q.innerHTML = `<b lang="ja">${escHtml(cur.base)}</b> <span>(${wrapJa(cur.mean)})</span> → <em>${wrapJa(cur.target)}</em>`;
     if (inp) { inp.value = ""; if (focusInput) inp.focus(); }
     if (v) v.textContent = "";
     if (hb) { hb.hidden = true; hb.textContent = ""; }
@@ -391,15 +394,18 @@ const Conj = (() => {
     if (!cur) return;
     const hb = el("conj-hint-box"), hbtn = el("conj-hint");
     if (!hb) return;
-    hb.textContent = `Rule: ${cur.hint}`;
-    hb.hidden = false;
-    if (hbtn) hbtn.setAttribute("aria-expanded", "true");
+    const opening = hb.hidden;
+    hb.hidden = !opening;
+    if (opening) hb.innerHTML = `Rule: ${wrapJa(cur.hint)}`;
+    else hb.textContent = "";
+    if (hbtn) hbtn.setAttribute("aria-expanded", String(opening));
   }
 
   function resetWeak() {
     weak = {};
     saveWeak(weak);
     syncWeakUI();
+    el("conj-in")?.focus();
   }
 
   function matches(raw, item) {
@@ -440,8 +446,8 @@ const Conj = (() => {
     syncWeakUI();
 
     el("conj-verdict").innerHTML = ok
-      ? `<span class="ok"><span lang="ja">正解</span> — <b lang="ja">${cur.kana}</b> (${cur.rom})</span>`
-      : `<span class="no">It's <b lang="ja">${cur.kana}</b> (${cur.rom})</span> — ${cur.rule}`;
+      ? `<span class="ok"><span lang="ja">正解</span> — <b lang="ja">${escHtml(cur.kana)}</b> (${escHtml(cur.rom)})</span>`
+      : `<span class="no">It's <b lang="ja">${escHtml(cur.kana)}</b> (${escHtml(cur.rom)})</span> — ${wrapJa(cur.rule)}`;
     el("conj-score").textContent = `${right} / ${seen}`;
     speakAnswer(cur.kana);
     timer = setTimeout(() => { timer = 0; next(true); }, ok ? 1000 : 3200);
@@ -473,5 +479,5 @@ const Conj = (() => {
     next(false);
   }
 
-  return { stop, next, setFilter, showHint, resetWeak, normRom, normKana, matches, POOL };
+  return { stop, next, setFilter, showHint, resetWeak, normRom, normKana, matches, POOL, RECORDED };
 })();

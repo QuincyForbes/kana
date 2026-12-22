@@ -118,9 +118,10 @@ const DIALOGUES = [
       ["m", "You", "みているだけです", "mite iru dake desu", "I'm just looking"],
       ["m", "You", "これはいくらですか", "kore wa ikura desu ka", "How much is this?"],
       ["m", "You", "ふたつください", "futatsu kudasai", "Two of these, please"],
+      ["f", "Staff", "いじょうでよろしいですか", "ijou de yoroshii desu ka", "Will that be all?"],
+      ["m", "You", "はい", "hai", "Yes"],
       ["m", "You", "カードでいいですか", "kaado de ii desu ka", "Is paying by card okay?"],
       ["f", "Staff", "はい", "hai", "Yes"],
-      ["f", "Staff", "いじょうでよろしいですか", "ijou de yoroshii desu ka", "Will that be all?"],
     ],
     q: "How many items did the shopper ask to buy?",
     opts: ["One", "Two", "None — they didn't buy anything"],
@@ -128,17 +129,17 @@ const DIALOGUES = [
   },
   {
     id: "dlg-plans", level: 3, topic: "Daily life",
-    title: "Making weekend plans", jp: "しゅうまつのよてい",
+    title: "Plans for Friday", jp: "きんようびのよてい",
     lines: [
       ["f", "Nanami", "きのうはあめでした", "kinou wa ame deshita", "It rained yesterday"],
       ["m", "Keita", "あついですね", "atsui desu ne", "It's hot, isn't it?"],
-      ["f", "Nanami", "きょうはなんようびですか", "kyou wa nanyoubi desu ka", "What day of the week is today?"],
-      ["m", "Keita", "きんようび", "kinyoubi", "Friday"],
+      ["f", "Nanami", "きょうはなんようびですか", "kyou wa nan'youbi desu ka", "What day of the week is today?"],
+      ["m", "Keita", "きんようび", "kin'youbi", "Friday"],
       ["f", "Nanami", "とうきょうにいきます", "toukyou ni ikimasu", "I'm going to Tokyo"],
       ["m", "Keita", "わたしもいきます", "watashi mo ikimasu", "I'll go too"],
       ["f", "Nanami", "でんしゃでいきます", "densha de ikimasu", "I'll go by train"],
     ],
-    q: "How are they planning to travel to Tokyo?",
+    q: "How is Nanami going?",
     opts: ["By bus", "By train", "On foot"],
     ans: 1,
   },
@@ -151,6 +152,7 @@ const DIALOGUES = [
       ["m", "You", "ここはどこですか", "koko wa doko desu ka", "Where am I?"],
       ["f", "Local", "だいじょうぶです", "daijoubu desu", "It's okay, don't worry"],
       ["m", "You", "にほんごがすこしわかります", "nihongo ga sukoshi wakarimasu", "I understand a little Japanese"],
+      ["f", "Local", "まっすぐ", "massugu", "Straight ahead"],
       ["m", "You", "ゆっくりおねがいします", "yukkuri onegaishimasu", "Slowly, please"],
       ["m", "You", "わかりました", "wakarimashita", "I understand"],
     ],
@@ -161,7 +163,8 @@ const DIALOGUES = [
 ];
 
 const Dialogues = (() => {
-  let run = 0, activeBtn = null, sharedAudio = null, activeLevel = "all";
+  let run = 0, activeBtn = null, sharedAudio = null, activeLevel = "all", primed = false;
+  const SILENT_WAV = "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
 
   const moraeOf = (s) => (typeof splitMorae === "function" ? splitMorae(s) : [...String(s)]);
   const normSearch = (s) => {
@@ -215,6 +218,25 @@ const Dialogues = (() => {
     document.querySelectorAll(".dlg-line.speaking").forEach((el) => el.classList.remove("speaking"));
   }
 
+  function prime() {
+    if (primed) return;
+    if (!sharedAudio) sharedAudio = new Audio();
+    const a = sharedAudio;
+    if (a.src && !a.paused) { primed = true; return; }
+    a.onended = a.onpause = a.onerror = null;
+    a.muted = true;
+    a.src = SILENT_WAV;
+    const p = a.play();
+    if (p && typeof p.then === "function") {
+      p.then(() => {
+        primed = true;
+        if (a.src === SILENT_WAV) { try { a.pause(); } catch {} a.muted = false; }
+      }).catch(() => { a.muted = false; });
+    } else {
+      a.muted = false;
+    }
+  }
+
   function tryFile(url, stale, rate) {
     return new Promise((res) => {
       if (stale()) return res("stopped");
@@ -222,7 +244,9 @@ const Dialogues = (() => {
       const a = sharedAudio;
       a.onended = a.onpause = a.onerror = null;
       try { a.pause(); } catch {}
+      a.muted = false;
       a.src = url;
+      a.defaultPlaybackRate = rate;
       a.playbackRate = rate;
       a.preservesPitch = true;
       if ("webkitPreservesPitch" in a) a.webkitPreservesPitch = true;
@@ -236,7 +260,10 @@ const Dialogues = (() => {
       a.onended = () => finish("ok");
       a.onpause = () => finish("stopped");
       a.onerror = () => finish("err");
-      a.play().catch((err) => finish(err?.name === "NotAllowedError" ? "blocked" : "err"));
+      a.play().then(() => {
+        primed = true;
+        if (sharedAudio === a && !settled) a.playbackRate = rate;
+      }).catch((err) => finish(err?.name === "NotAllowedError" ? "blocked" : "err"));
     });
   }
 
@@ -290,7 +317,10 @@ const Dialogues = (() => {
       const hide = activeLevel !== "all" && card.dataset.dlgLevel !== activeLevel;
       card.hidden = hide;
     });
-    if (activeBtn && activeBtn.closest(".dlg-card")?.hidden) stop();
+    if ((activeBtn && activeBtn.closest(".dlg-card")?.hidden)
+        || [...document.querySelectorAll("#dialogues .dlg-line.speaking")].some((el) => el.closest(".dlg-card")?.hidden)) {
+      stop();
+    }
   }
 
   function refreshCoverage() {
@@ -325,7 +355,7 @@ const Dialogues = (() => {
         <div class="dlg-head">
           <div class="dlg-titlewrap">
             <div class="dlg-meta">
-              <span class="dlg-cov${pct >= 85 ? " cov-ready ready" : ""}" data-dlg-cov="${di}" title="Estimated readability from your Quiz progress (Nation's 95% rule)">Level ${d.level} · ${pct}% readable</span>
+              <span class="dlg-cov${pct >= 85 ? " cov-ready ready" : ""}" data-dlg-cov="${di}" title="Estimated readability from your Quiz progress (85%+ = ready to read)">Level ${d.level} · ${pct}% readable</span>
               <span class="dlg-topic">${esc(d.topic)}</span>
             </div>
             <h3>${esc(d.title)}</h3>
@@ -434,5 +464,5 @@ const Dialogues = (() => {
     });
   }
 
-  return { html, wire, stop, playLine, coverage, refreshCoverage, applyFilter };
+  return { html, wire, stop, prime, playLine, coverage, refreshCoverage, applyFilter };
 })();

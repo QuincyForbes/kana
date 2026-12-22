@@ -8,6 +8,8 @@ const Progress = (() => {
     `<li><span class="jp2" lang="ja">${esc(cardJp(c))}</span><span class="mn">${esc(cardGloss(c))}${extra}</span></li>`;
   const isSusp = (c) => (typeof QuizSession !== "undefined" && QuizSession.isSuspended
     ? QuizSession.isSuspended(c.id) : (typeof Suspend !== "undefined" && Suspend.has(c.id)));
+  const isBuried = (c) => (typeof QuizSession !== "undefined" && QuizSession.isBuried
+    ? QuizSession.isBuried(c.id) : (typeof Bury !== "undefined" && Bury.has(c.id)));
 
   function stats() {
     const days = Srs.days();
@@ -23,7 +25,9 @@ const Progress = (() => {
       if (isSusp(c)) return;
       const p = Srs.record(c.id);
       if (!p) return;
-      if (isDueRecord(p, now)) { dueNow++; weekBuckets[0]++; }
+      if (isBuried(c) && (isDueRecord(p, now) || p.d <= dayEnds[0])) {
+        weekBuckets[1]++;
+      } else if (isDueRecord(p, now)) { dueNow++; weekBuckets[0]++; }
       else if (p.d <= dayEnds[0]) { laterToday++; weekBuckets[0]++; }
       else {
         const idx = dayEnds.findIndex((end) => p.d <= end);
@@ -118,13 +122,13 @@ const Progress = (() => {
       ? lapsed.map((c) => li(c, ` · missed ×${Srs.record(c.id).l}`)).join("")
       : `<li class="pempty">No repeat offenders. Cards land here after three misses.</li>`;
 
-    /* slowest known recalls (fluency tracking) */
+    /* slowest recalls (fluency tracking) */
     const slowEl = $("pslow");
     if (slowEl) {
       const slow = QuizSession.slowKnown ? QuizSession.slowKnown(2500).slice(0, 8) : [];
       slowEl.innerHTML = slow.length
         ? slow.map((c) => li(c, ` · ${(Srs.record(c.id).rt / 1000).toFixed(1)}s`)).join("")
-        : `<li class="pempty">No slow recalls yet — known cards taking 2.5s+ to recall appear here.</li>`;
+        : `<li class="pempty">No slow recalls yet — recalled cards taking 2.5s+ appear here.</li>`;
       const slowBtn = $("pslowDrill");
       if (slowBtn) {
         slowBtn.hidden = !slow.length;
@@ -143,7 +147,7 @@ const Progress = (() => {
       const susp = QuizSession.suspended ? QuizSession.suspended() : [];
       if (suspWrap) suspWrap.hidden = !susp.length;
       suspEl.innerHTML = susp.length
-        ? susp.map((c) => `<li><span class="jp2" lang="ja">${esc(cardJp(c))}</span><span class="mn">${esc(cardGloss(c))}</span><button type="button" class="minibtn" data-unsusp="${esc(c.id)}">Unsuspend</button></li>`).join("")
+        ? susp.map((c) => `<li><span class="jp2" lang="ja">${esc(cardJp(c))}</span><span class="mn">${esc(cardGloss(c))}</span><button type="button" class="minibtn" data-unsusp="${esc(c.id)}" aria-label="Unsuspend ${esc(cardJp(c))}">Unsuspend</button></li>`).join("")
         : `<li class="pempty">No suspended cards.</li>`;
     }
 
@@ -152,14 +156,14 @@ const Progress = (() => {
     $("pmix").innerHTML = pairs.length
       ? pairs.map((p) => `<li><span class="jp2" lang="ja">${esc(p.a)} ↔ ${esc(p.b)}</span><span class="mn">mixed up ×${p.n}</span></li>`).join("")
       : `<li class="pempty">None recorded yet. Wrong picks in <b>Match</b>, <b>Listen &amp; pick</b> and <b>Mixed</b> questions land here.</li>`;
+    const g = Confuse.glyphs();
+    const mixCards = CARDS.filter((c) => c.type === "char" && !isSusp(c) && (g.has(c.char) || g.has(H2K[c.char] || K2H[c.char] || "")));
     const mix = $("pmixDrill");
-    mix.hidden = !pairs.length;
+    mix.hidden = !pairs.length || !mixCards.length;
     mix.onclick = () => {
-      const g = Confuse.glyphs();
-      const cards = CARDS.filter((c) => c.type === "char" && (g.has(c.char) || g.has(H2K[c.char] || K2H[c.char] || "")));
-      if (!cards.length) return;
-      const mode = cards.some((c) => H2K[c.char] || K2H[c.char]) ? "match" : "hear";
-      Quiz.drillCards(shuffle(cards), { mode });
+      if (!mixCards.length) return;
+      const mode = mixCards.some((c) => H2K[c.char] || K2H[c.char]) ? "match" : "hear";
+      Quiz.drillCards(shuffle([...mixCards]), { mode });
       setMode("quiz");
     };
 

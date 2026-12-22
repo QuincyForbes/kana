@@ -40,20 +40,33 @@
     const dueBadge = document.getElementById('nav-due');
     const trainerLink = dueBadge && dueBadge.closest('a');
     const PROG_FALLBACK = 'kanaTrainerProgress.v1';
-    const readProg = () => {
+    const BURY_FALLBACK = 'kanaTrainerBury.v1';
+    const SUSP_FALLBACK = 'kanaTrainerSuspend.v1';
+    const readKey = (name, fallback) => {
       try {
-        if (typeof store !== 'undefined' && typeof KEYS !== 'undefined') return store.get(KEYS.progress);
-        const rawProg = localStorage.getItem(PROG_FALLBACK);
-        return rawProg ? JSON.parse(rawProg) : null;
+        const k = typeof KEYS !== 'undefined' && KEYS[name] ? KEYS[name] : fallback;
+        if (typeof store !== 'undefined') return store.get(k);
+        const rawVal = localStorage.getItem(k);
+        return rawVal ? JSON.parse(rawVal) : null;
       } catch { return null; }
+    };
+    const todayYmd = () => {
+      if (typeof ymd === 'function') return ymd();
+      const d = new Date();
+      return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
     };
     const updateNavDue = () => {
       if (!dueBadge) return;
-      const prog = readProg();
+      const prog = readKey('progress', PROG_FALLBACK);
+      const suspRaw = readKey('suspend', SUSP_FALLBACK);
+      const susp = new Set(Array.isArray(suspRaw) ? suspRaw : []);
+      const buryRaw = readKey('bury', BURY_FALLBACK);
+      const bury = new Set(buryRaw && typeof buryRaw === 'object' && buryRaw.day === todayYmd() && Array.isArray(buryRaw.ids) ? buryRaw.ids : []);
       let due = 0;
       if (prog && typeof prog === 'object' && !Array.isArray(prog)) {
         const now = Date.now();
-        for (const r of Object.values(prog)) {
+        for (const [id, r] of Object.entries(prog)) {
+          if (susp.has(id) || bury.has(id)) continue;
           if (r && typeof r === 'object' && Number.isFinite(r.d) && (r.d <= now || (r.b === 0 && r.iv === 0))) due++;
         }
       }
@@ -72,8 +85,10 @@
     document.addEventListener('DOMContentLoaded', updateNavDue);
     window.addEventListener('pageshow', updateNavDue);
     window.addEventListener('storage', (e) => {
-      const k = typeof KEYS !== 'undefined' ? KEYS.progress : PROG_FALLBACK;
-      if (e.key === null || e.key === k) updateNavDue();
+      const kProg = typeof KEYS !== 'undefined' ? KEYS.progress : PROG_FALLBACK;
+      const kBury = typeof KEYS !== 'undefined' ? KEYS.bury : BURY_FALLBACK;
+      const kSusp = typeof KEYS !== 'undefined' ? KEYS.suspend : SUSP_FALLBACK;
+      if (e.key === null || e.key === kProg || e.key === kBury || e.key === kSusp) updateNavDue();
     });
   }
 

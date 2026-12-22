@@ -481,17 +481,34 @@
     const m = d.match(/^M\s*(-?[\d.]+)[,\s]+(-?[\d.]+)/i);
     if (!m) return null;
     const x0 = +m[1], y0 = +m[2];
-    let x = x0, y = y0;
+    let x = x0, y = y0, arcLen = 0, initDx = 0, initDy = 0;
     const segs = d.slice(m[0].length).split(/c/i).slice(1);
     for (const seg of segs) {
       const nums = seg.match(/-?[\d.]+/g);
       if (!nums) continue;
       for (let k = 0; k + 5 < nums.length; k += 6) {
-        x += +nums[k + 4];
-        y += +nums[k + 5];
+        const c1x = +nums[k], c1y = +nums[k + 1];
+        const c2x = +nums[k + 2], c2y = +nums[k + 3];
+        const ex = +nums[k + 4], ey = +nums[k + 5];
+        if (!initDx && !initDy) {
+          if (Math.hypot(ex, ey) > 1) { initDx = ex; initDy = ey; }
+          else if (Math.hypot(c1x, c1y) > 0.5) { initDx = c1x; initDy = c1y; }
+        }
+        let px = 0, py = 0;
+        for (let step = 1; step <= 4; step++) {
+          const t = step / 4, mt = 1 - t;
+          const bx = 3 * mt * mt * t * c1x + 3 * mt * t * t * c2x + t * t * t * ex;
+          const by = 3 * mt * mt * t * c1y + 3 * mt * t * t * c2y + t * t * t * ey;
+          arcLen += Math.hypot(bx - px, by - py);
+          px = bx; py = by;
+        }
+        x += ex;
+        y += ey;
       }
     }
-    return { x0, y0, x1: x, y1: y, dx: x - x0, dy: y - y0, len: Math.hypot(x - x0, y - y0) };
+    const dx = x - x0, dy = y - y0, len = Math.hypot(dx, dy);
+    if (!initDx && !initDy) { initDx = dx; initDy = dy; }
+    return { x0, y0, x1: x, y1: y, dx, dy, len, arcLen: arcLen || len, initDx, initDy };
   }
 
   function strokeDirHint(dx, dy) {
@@ -524,6 +541,7 @@
       const cv = document.getElementById('trace-cv');
       const fb = document.getElementById('trace-fb');
       const memBtn = document.getElementById('trace-mem');
+      const undoBtn = document.getElementById('trace-undo');
       const ctx = cv.getContext('2d');
       const SIZE = 240;
       const PAD = 22;
@@ -540,10 +558,12 @@
       const userStrokes = [];
       const strokeEval = [];
       let activeStroke = null;
+      let activePtr = null;
       let drawing = false;
       let fromMemory = false;
 
       const cssVar = (name, fallback = '') => getComputedStyle(document.body).getPropertyValue(name).trim() || fallback;
+      const syncUndo = () => { if (undoBtn) undoBtn.disabled = !userStrokes.length; };
 
       const setFeedback = (cls, msg) => {
         if (!fb) return;
@@ -561,6 +581,14 @@
           };
         }
         const ref = refStrokes[i];
+        let pxArc = 0;
+        for (let k = 1; k < pts.length; k++) {
+          pxArc += Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]);
+        }
+        const arcLen = pxArc / SC;
+        if (ref.len > 12 && arcLen < Math.min(12, ref.len * 0.35)) {
+          return { cls: 'warn', msg: '↻ Stroke too short — try drawing the full stroke.' };
+        }
         const p0 = pts[0], p1 = pts[pts.length - 1];
         const ux0 = (p0[0] - PAD) / SC, uy0 = (p0[1] - PAD) / SC;
         const ux1 = (p1[0] - PAD) / SC, uy1 = (p1[1] - PAD) / SC;
@@ -570,16 +598,31 @@
         const cos = (ulen > 1 && ref.len > 1)
           ? (udx * ref.dx + udy * ref.dy) / (ulen * ref.len)
           : 1;
+        const initLen = Math.hypot(ref.initDx, ref.initDy);
+        const cosInit = (ulen > 1 && initLen > 1)
+          ? (udx * ref.initDx + udy * ref.initDy) / (ulen * initLen)
+          : cos;
+        const isCurved = ref.arcLen / Math.max(1, ref.len) > 2.2;
         const hint = strokeDirHint(ref.dx, ref.dy);
 
-        if (ref.len > 15 && ulen > 8 && cos < -0.25) {
+        if (ref.len > 10 && ulen > 5 && cos < -0.25 && cosInit < -0.25) {
+          return {
+            cls: 'warn',
+            msg: isCurved
+              ? `↻ Stroke ${i + 1}: start near #${i + 1} and follow the curve.`
+              : `↻ Stroke ${i + 1}: wrong direction — try sweeping ${hint}!`,
+          };
+        }
+        if (isDirTrap && ref.len > 30 && ulen > 5 && cos < 0.25) {
           return { cls: 'warn', msg: `↻ Stroke ${i + 1}: wrong direction — try sweeping ${hint}!` };
         }
-        if (isDirTrap && ref.len > 30 && ulen > 8 && cos < 0.25) {
-          return { cls: 'warn', msg: `↻ Stroke ${i + 1}: wrong direction — try sweeping ${hint}!` };
-        }
-        if (ref.len > 15 && ulen > 8 && startDist > 48 && cos < 0.35) {
-          return { cls: 'warn', msg: `↻ Stroke ${i + 1}: start near #${i + 1} and move ${hint}.` };
+        if (ref.len > 10 && ulen > 5 && startDist > 48 && cos < 0.35) {
+          return {
+            cls: 'warn',
+            msg: isCurved
+              ? `↻ Stroke ${i + 1}: start near #${i + 1} and follow the curve.`
+              : `↻ Stroke ${i + 1}: start near #${i + 1} and move ${hint}.`,
+          };
         }
         const prevAllOk = strokeEval.slice(0, i).every((r) => r && r.cls === 'ok');
         if (i + 1 === total && prevAllOk) {
@@ -656,6 +699,7 @@
       }
 
       paint();
+      syncUndo();
       if (refStrokes.length) {
         setFeedback('', `0/${refStrokes.length} ${refStrokes.length === 1 ? 'stroke' : 'strokes'} — draw stroke 1`);
       }
@@ -665,11 +709,14 @@
         return [(e.clientX - r.left) * SIZE / r.width, (e.clientY - r.top) * SIZE / r.height];
       };
       cv.addEventListener('pointerdown', (e) => {
+        if (drawing) return;
         drawing = true;
+        activePtr = e.pointerId;
         cv.setPointerCapture(e.pointerId);
         const pt = pos(e);
         activeStroke = [pt];
         userStrokes.push(activeStroke);
+        syncUndo();
         ctx.save();
         ctx.fillStyle = cssVar('--shu', '#BE3A22');
         ctx.beginPath();
@@ -685,21 +732,23 @@
         e.preventDefault();
       });
       cv.addEventListener('pointermove', (e) => {
-        if (!drawing || !activeStroke) return;
+        if (!drawing || !activeStroke || e.pointerId !== activePtr) return;
         const pt = pos(e);
         activeStroke.push(pt);
         ctx.lineTo(pt[0], pt[1]);
         ctx.stroke();
       });
-      const finishStroke = () => {
-        if (!drawing || !activeStroke) return;
+      const finishStroke = (e) => {
+        if (!drawing || !activeStroke || e.pointerId !== activePtr) return;
         const idx = userStrokes.length - 1;
         const pts = activeStroke;
         drawing = false;
+        activePtr = null;
         activeStroke = null;
         const res = scoreStroke(idx, pts);
         strokeEval[idx] = res;
         setFeedback(res.cls, res.msg);
+        syncUndo();
       };
       cv.addEventListener('pointerup', finishStroke);
       cv.addEventListener('pointercancel', finishStroke);
@@ -710,10 +759,11 @@
         memBtn.setAttribute('aria-pressed', String(fromMemory));
         paint();
       };
-      document.getElementById('trace-undo').onclick = () => {
+      undoBtn.onclick = () => {
         if (!userStrokes.length) return;
         userStrokes.pop();
         strokeEval.pop();
+        syncUndo();
         paint();
         if (strokeEval.length) {
           const prev = strokeEval[strokeEval.length - 1];
@@ -725,8 +775,12 @@
         }
       };
       document.getElementById('trace-clear').onclick = () => {
+        drawing = false;
+        activePtr = null;
+        activeStroke = null;
         userStrokes.length = 0;
         strokeEval.length = 0;
+        syncUndo();
         paint();
         if (refStrokes.length) {
           setFeedback('', `0/${refStrokes.length} ${refStrokes.length === 1 ? 'stroke' : 'strokes'} — draw stroke 1`);
@@ -862,7 +916,7 @@
   /* ---- HVPT listening drills (#pron): minimal pairs + active pitch accent ---- */
   let activePronDrill = 'pairs';
   const voiceName = (v) => (v === 'm' ? 'Keita' : 'Nanami');
-  const rateTag = (r) => `${Number(r).toFixed(r === 1 ? 1 : r % 0.1 === 0 ? 1 : 2)}×`;
+  const rateTag = (r) => `${Number(r).toFixed(Math.abs(r * 10 - Math.round(r * 10)) < 1e-6 ? 1 : 2)}×`;
 
   /* ---- minimal-pair listening drill: length is the only difference (HVPT) ---- */
   /* PAIRS (the word list) lives in js/guide-words.js so tools/gen_texts.js
@@ -928,6 +982,7 @@
     },
     replay() {
       activePronDrill = 'pairs';
+      if (!this.pair) this.stop();
       const target = this.pair ? this.answer : this.lastAnswer;
       if (target) playWord(target[0], this.els.play, { voice: this.voice, rate: this.rate });
       else this.next();
@@ -936,46 +991,47 @@
 
   /* ---- active pitch accent ear-trainer (HVPT, Shport 2015/2016) ---- */
   /* Every word is verified against both PITCH (js/pitch-data.js) and tools/texts.json,
-     with unambiguous single-pattern Tokyo accent (10 Head-high, 10 Mid/Tail-high, 10 Flat). */
+     with unambiguous single-pattern Tokyo accent (10 Head-high, 10 Mid-high, 10 Flat).
+     Optional 5th element = true for nouns (only nouns display the ghost particle が). */
   const PITCH_CURATED = [
     /* Head-high (1) — atamadaka: H↓L L… */
-    ['p:きょう', 'きょう', 'kyou', 'today'],
-    ['k:駅', 'えき', 'eki', 'station'],
-    ['k:出口', 'でぐち', 'deguchi', 'exit'],
-    ['p:ビール', 'ビール', 'biiru', 'beer'],
-    ['p:ホテル', 'ホテル', 'hoteru', 'hotel'],
-    ['p:タクシー', 'タクシー', 'takushii', 'taxi'],
-    ['p:トイレ', 'トイレ', 'toire', 'restroom'],
-    ['p:スーパー', 'スーパー', 'suupaa', 'supermarket'],
+    ['p:きょう', 'きょう', 'kyou', 'today', true],
+    ['k:駅', 'えき', 'eki', 'station', true],
+    ['k:出口', 'でぐち', 'deguchi', 'exit', true],
+    ['p:ビール', 'ビール', 'biiru', 'beer', true],
+    ['p:ホテル', 'ホテル', 'hoteru', 'hotel', true],
+    ['p:タクシー', 'タクシー', 'takushii', 'taxi', true],
+    ['p:トイレ', 'トイレ', 'toire', 'restroom', true],
+    ['p:スーパー', 'スーパー', 'suupaa', 'supermarket', true],
     ['p:どうぞ', 'どうぞ', 'douzo', 'please / go ahead'],
-    ['p:カード', 'カード', 'kaado', 'card'],
-    /* Mid / Tail-high (2+) — nakadaka (internal drop): L H↓L… */
+    ['p:カード', 'カード', 'kaado', 'card', true],
+    /* Mid-high (2+) — nakadaka (internal drop): L H↓L… */
     ['p:たかい', 'たかい', 'takai', 'expensive / tall'],
     ['p:やすい', 'やすい', 'yasui', 'cheap'],
     ['p:すごい', 'すごい', 'sugoi', 'amazing'],
     ['p:はやい', 'はやい', 'hayai', 'fast / early'],
     ['p:ふるい', 'ふるい', 'furui', 'old'],
-    ['p:コーヒー', 'コーヒー', 'koohii', 'coffee'],
+    ['p:コーヒー', 'コーヒー', 'koohii', 'coffee', true],
     ['p:おおきい', 'おおきい', 'ookii', 'big'],
     ['p:ちいさい', 'ちいさい', 'chiisai', 'small'],
     ['p:かわいい', 'かわいい', 'kawaii', 'cute'],
     ['p:たべます', 'たべます', 'tabemasu', 'eat'],
     /* Flat / Heiban (0) — unaccented: L H H… (no drop) */
-    ['k:水', 'みず', 'mizu', 'water'],
-    ['p:みぎ', 'みぎ', 'migi', 'right'],
-    ['p:ひだり', 'ひだり', 'hidari', 'left'],
+    ['k:水', 'みず', 'mizu', 'water', true],
+    ['p:みぎ', 'みぎ', 'migi', 'right', true],
+    ['p:ひだり', 'ひだり', 'hidari', 'left', true],
     ['p:おはよう', 'おはよう', 'ohayou', 'good morning'],
-    ['p:コンビニ', 'コンビニ', 'konbini', 'convenience store'],
-    ['p:パソコン', 'パソコン', 'pasokon', 'PC / laptop'],
-    ['p:スマホ', 'スマホ', 'sumaho', 'smartphone'],
+    ['p:コンビニ', 'コンビニ', 'konbini', 'convenience store', true],
+    ['p:パソコン', 'パソコン', 'pasokon', 'PC / laptop', true],
+    ['p:スマホ', 'スマホ', 'sumaho', 'smartphone', true],
     ['p:かんたん', 'かんたん', 'kantan', 'easy'],
-    ['k:入口', 'いりぐち', 'iriguchi', 'entrance'],
-    ['k:銀行', 'ぎんこう', 'ginkou', 'bank'],
+    ['k:入口', 'いりぐち', 'iriguchi', 'entrance', true],
+    ['k:銀行', 'ぎんこう', 'ginkou', 'bank', true],
   ];
   const PITCH_RATES = [0.85, 1.0, 1.15];
   const PITCH_LABELS = {
     head: 'Head-high (1)',
-    mid: 'Mid / Tail-high (2+)',
+    mid: 'Mid-high (2+)',
     flat: 'Flat / Heiban (0)',
   };
 
@@ -996,24 +1052,26 @@
       const hi = acc === 0 ? pos > 1 : (acc === 1 ? pos === 1 : (pos > 1 && pos <= acc));
       const drop = acc > 0 && pos === acc;
       const rise = acc !== 1 && pos === 2;
-      return `<span class="pmora ${hi ? 'is-h' : 'is-l'}${drop ? ' is-drop' : ''}${rise ? ' is-rise' : ''}">` +
+      return `<span class="pmora ${hi ? 'is-h' : 'is-l'}${drop ? ' is-drop' : ''}${rise ? ' is-rise' : ''}" aria-hidden="true">` +
         `<span class="pmora-ch" lang="ja">${m}${drop ? '<i class="pmora-down" aria-hidden="true">↓</i>' : ''}</span>` +
         `<span class="pmora-hl">${hi ? 'H' : 'L'}</span></span>`;
     });
-    /* show ghost particle (が) so flat vs tail-drop is unmistakably clear */
-    const partHi = acc === 0;
-    boxes.push(`<span class="pmora is-part ${partHi ? 'is-h' : 'is-l'}">` +
-      `<span class="pmora-ch" lang="ja">(が)</span><span class="pmora-hl">${partHi ? 'H' : 'L'}</span></span>`);
-    return `<div class="pitch-morae" aria-label="Pitch contour for ${item.kana}: ${PITCH_LABELS[item.cat]}">${boxes.join('')}</div>` +
+    /* show ghost particle (が) on nouns so flat vs tail-drop is unmistakably clear */
+    if (item.noun) {
+      const partHi = acc === 0;
+      boxes.push(`<span class="pmora is-part ${partHi ? 'is-h' : 'is-l'}" aria-hidden="true">` +
+        `<span class="pmora-ch" lang="ja">(が)</span><span class="pmora-hl">${partHi ? 'H' : 'L'}</span></span>`);
+    }
+    return `<div class="pitch-morae" role="img" aria-label="Pitch contour for ${item.kana}: ${PITCH_LABELS[item.cat]}">${boxes.join('')}</div>` +
       `<div class="pitch-word"><b lang="ja">${item.kana}</b> <span>${item.rom}</span> — <em>${item.mean}</em></div>`;
   }
 
   const PITCH_POOL = PITCH_CURATED
     .filter(([id]) => typeof PITCH !== 'undefined' && Array.isArray(PITCH[id]) && PITCH[id].length)
-    .map(([id, kana, rom, mean]) => {
+    .map(([id, kana, rom, mean, noun]) => {
       const acc = PITCH[id][0];
       const cat = acc === 0 ? 'flat' : acc === 1 ? 'head' : 'mid';
-      return { id, kana, rom, mean, acc, cat };
+      return { id, kana, rom, mean, acc, cat, noun: !!noun };
     });
 
   const PitchDrill = {
@@ -1078,6 +1136,7 @@
     },
     replay() {
       activePronDrill = 'pitch';
+      if (!this.item) this.stop();
       const target = this.item || this.lastItem;
       if (target) playWord(target.kana, this.els.play, { voice: this.voice, rate: this.rate });
       else this.next();
@@ -1107,19 +1166,21 @@
   if (Pairs.els.play || PitchDrill.els.play) {
     document.addEventListener('keydown', (e) => {
       if (panel !== 'pron' || detailModal?.open) return;
-      if (e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
+      if (e.ctrlKey || e.metaKey || e.altKey || e.target.matches?.('input:not([type="checkbox"]):not([type="radio"]), select, textarea')) return;
       const inPitch = !!e.target.closest?.('#pitch-drill');
       const inPair = !!e.target.closest?.('#pair-drill');
       const usePitch = inPitch || (!inPair && activePronDrill === 'pitch');
-      if (usePitch && (PitchDrill.item || PitchDrill.lastItem)) {
-        if (e.key === '1') { e.preventDefault(); PitchDrill.guess('head'); return; }
-        if (e.key === '2') { e.preventDefault(); PitchDrill.guess('mid'); return; }
-        if (e.key === '3') { e.preventDefault(); PitchDrill.guess('flat'); return; }
-        if (e.key === 'r' || e.key === 'R') { e.preventDefault(); PitchDrill.replay(); return; }
+      if (usePitch) {
+        if (e.key === 'r' || e.key === 'R') { e.preventDefault(); PitchDrill.replay(); }
+        else if (PitchDrill.item || PitchDrill.lastItem) {
+          if (e.key === '1') { e.preventDefault(); PitchDrill.guess('head'); }
+          else if (e.key === '2') { e.preventDefault(); PitchDrill.guess('mid'); }
+          else if (e.key === '3') { e.preventDefault(); PitchDrill.guess('flat'); }
+        }
+        return;
       }
       if (e.key === '1' && (Pairs.pair || Pairs.lastPair)) { e.preventDefault(); Pairs.guess(0); }
       else if (e.key === '2' && (Pairs.pair || Pairs.lastPair)) { e.preventDefault(); Pairs.guess(1); }
-      else if (e.key === '3' && (PitchDrill.item || PitchDrill.lastItem)) { e.preventDefault(); PitchDrill.guess('flat'); }
       else if (e.key === 'r' || e.key === 'R') { e.preventDefault(); Pairs.replay(); }
     });
   }

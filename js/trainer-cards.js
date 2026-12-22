@@ -143,6 +143,17 @@ const pruneCardOrphans = (ids) => {
       if (changed) store.set(key, map);
     }
   }
+  const susp = store.get(KEYS.suspend);
+  if (Array.isArray(susp) && susp.some((id) => drop.has(id))) {
+    const next = susp.filter((id) => !drop.has(id));
+    if (typeof Suspend !== "undefined" && typeof Suspend.replace === "function") Suspend.replace(next);
+    else store.set(KEYS.suspend, next);
+  }
+  const bury = store.get(KEYS.bury);
+  if (bury && typeof bury === "object" && Array.isArray(bury.ids) && bury.ids.some((id) => drop.has(id))) {
+    store.set(KEYS.bury, { ...bury, ids: bury.ids.filter((id) => !drop.has(id)) });
+    if (typeof Bury !== "undefined" && typeof Bury.reload === "function") Bury.reload();
+  }
   Decks.list.forEach((d) => {
     if (Array.isArray(d.refs) && d.refs.some((r) => drop.has(r)))
       d.refs = d.refs.filter((r) => !drop.has(r));
@@ -154,7 +165,7 @@ const deckSlug = (name) => String(name || "deck")
   .replace(/[^a-z0-9\u3040-\u30ff\u4e00-\u9fff]+/g, "-")
   .replace(/^-+|-+$/g, "") || "deck";
 const stripObsTags = (s) => String(s || "")
-  .replace(/(?:^|\s)#[a-zA-Z0-9_\-\/\u3040-\u30ff\u4e00-\u9fff]+/g, " ")
+  .replace(/(?:^|\s)#(?![0-9]+(?:\s|$))[a-zA-Z0-9_\-\/\u3040-\u30ff\u4e00-\u9fff]+/g, " ")
   .replace(/\s+/g, " ")
   .trim();
 const isKanaReading = (s) => /[ぁ-ゟァ-ヶ]/.test(s) && /^[ぁ-ゟァ-ヶー・\s\u3000]+$/.test(s);
@@ -166,12 +177,26 @@ const isRomajiReading = (s) => {
 const Custom = {
   get decks() { return Decks.list; },
   set decks(next) { Decks.replace(next); },
+  syncRuntime() {
+    for (let i = CARDS.length - 1; i >= 0; i--) {
+      if (CARDS[i].type === "custom") CARDS.splice(i, 1);
+    }
+    for (let i = DECK_ORDER.length - 1; i >= 0; i--) {
+      if (!RESERVED_DECKS.includes(DECK_ORDER[i])) DECK_ORDER.splice(i, 1);
+    }
+    Decks.list.forEach((d) => {
+      CARDS.push(...this.cardsOf(d));
+      if (!DECK_ORDER.includes(d.name)) DECK_ORDER.push(d.name);
+    });
+  },
   /* CSV edits and removals change the card list itself — save and start over */
   commit() {
     store.set(KEYS.custom, Decks.list);
     if (!store.ok) {
+      this.syncRuntime();
+      Decks.save();
       if (typeof window !== "undefined" && window.kanaToast)
-        window.kanaToast("Storage is blocked — custom deck edits can't reload without losing state.");
+        window.kanaToast("Storage is blocked — custom deck edits apply for this tab only.");
       return;
     }
     location.reload();
@@ -186,14 +211,22 @@ const Custom = {
     });
   },
   parse(text) {
-    return String(text).replace(/<!--[\s\S]*?-->/g, "").split(/\r?\n/).map((l) => l.trim()).filter((line) => {
-      if (!line) return false;
+    const cleaned = String(text)
+      .replace(/^\uFEFF/, "")
+      .replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, "")
+      .replace(/<!--[\s\S]*?-->/g, "");
+    const rawLines = cleaned.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    const isObsLine = (line) => line.includes("::") && !/^"/.test(line) && !/,\s*"/.test(line);
+    const lines = rawLines.filter((line) => {
       if (/^#{1,6}\s/.test(line)) return false;
       if (/^(?:---+|\*\*\*+|___+)$/.test(line)) return false;
       if (/^#flashcards\b/i.test(line)) return false;
       return true;
-    }).map((line) => {
-      if (line.includes("::") && !/^"/.test(line) && !/,\s*"/.test(line)) {
+    });
+    const obsMode = rawLines.some((line) => /(?:^|\s)#flashcards\b/i.test(line)) || lines.some(isObsLine);
+    return lines.map((line) => {
+      if (obsMode) {
+        if (!isObsLine(line)) return null;
         const m = line.match(/^([\s\S]*?):::?([\s\S]*)$/);
         if (!m) return null;
         const front = stripObsTags(m[1]);
@@ -208,9 +241,9 @@ const Custom = {
         const pm = back.match(/^(.+?)\s+\(([^)]+)\)\s*$/);
         if (pm) {
           const p1 = pm[1].trim(), p2 = pm[2].trim();
-          if (p2 && (isKanaReading(p1) || (!/\s/.test(p1) && isRomajiReading(p1)))) return { f: front, r: p1, m: p2 };
+          if (p2 && isKanaReading(p1)) return { f: front, r: p1, m: p2 };
         }
-        return { f: front, r: kanaToRomaji(front) || "", m: back };
+        return { f: front, r: "", m: back };
       }
       const parts = line.includes("\t") && !line.includes('"') ? line.split("\t") : splitCSVLine(line);
       const f = (parts[0] || "").trim();
@@ -245,7 +278,6 @@ const Custom = {
       CARDS.forEach((c) => {
         if (!want.has(c.id)) return;
         const r = c.type === "kanji" ? c.furi
-          : c.type === "phrase" ? spokenRom(c)
           : c.type === "custom" ? c.reading : "";
         lines.push(fmt(cardJp(c), r, cardGloss(c)));
       });

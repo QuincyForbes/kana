@@ -150,9 +150,10 @@ const Shadow = (() => {
     dlgPlaying = false;
     dlgShadowing = false;
     dlgLineIdx = -1;
+    if (discardRec && starting) recGen++;
     if (typeof Dialogues !== "undefined") Dialogues.stop();
     Speech.stop();
-    if (wasShadowing && isRecording()) stopRecording(discardRec);
+    if (wasShadowing || isRecording()) stopRecording(discardRec);
   }
 
   function stopRecording(discard = false) {
@@ -178,6 +179,7 @@ const Shadow = (() => {
       s = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch (err) {
       starting = false;
+      if (gen !== recGen) return false;
       const name = err?.name || "";
       recErr = name === "NotAllowedError" || name === "PermissionDeniedError"
         ? "Microphone permission was denied — allow it in site settings, then tap Record again."
@@ -209,6 +211,7 @@ const Shadow = (() => {
         if (stream === s) stream = null;
         if (recorder === mr) recorder = null;
         dlgShadowing = false;
+        if (dlgPlaying) stopDialogue(true);
         recErr = "Recording failed — try tapping Record again.";
         render();
       };
@@ -253,35 +256,45 @@ const Shadow = (() => {
 
   async function runDialogue({ shadow = false } = {}) {
     if (!hasDialogues()) return;
-    if (dlgPlaying) {
-      const wasShadow = dlgShadowing;
+    if (dlgPlaying || dlgShadowing || isRecording()) {
+      const wasShadow = dlgShadowing || isRecording();
       stopDialogue(false);
       if (shadow === wasShadow) { render(); return; }
     }
     stopMine();
     recErr = "";
+    const gen = ++dlgGen;
+    if (typeof Dialogues !== "undefined") Dialogues.prime?.();
     if (shadow) {
       const started = await startRecorder({ maxMs: DLG_MAX_MS, stopAudio: false });
       if (!started) return;
+      if (gen !== dlgGen) { stopRecording(true); return; }
       dlgShadowing = true;
     }
-    const gen = ++dlgGen;
     const dlg = DIALOGUES[dlgIndex];
     dlgPlaying = true;
     dlgLineIdx = 0;
     render();
+    let blocked = false;
     for (let i = 0; i < dlg.lines.length; i++) {
       if (gen !== dlgGen) return;
       updateDlgHighlight(i);
       const st = await playAtRate(dlg.lines[i][0], dlg.lines[i][2], () => gen !== dlgGen);
       if (gen !== dlgGen) return;
-      if (st === "blocked") break;
+      if (st === "blocked") { blocked = true; break; }
       await new Promise((r) => setTimeout(r, Math.round(450 / rate)));
       if (gen !== dlgGen) return;
     }
     if (gen !== dlgGen) return;
     dlgPlaying = false;
     updateDlgHighlight(-1);
+    if (blocked) {
+      dlgShadowing = false;
+      recErr = "Browser blocked audio playback — tap Play or Shadow again to allow audio.";
+      if (isRecording()) stopRecording(true);
+      render();
+      return;
+    }
     if (shadow && isRecording()) {
       /* brief tail so the learner finishes shadowing the final syllables */
       dlgFinishTimer = setTimeout(() => {
@@ -370,8 +383,10 @@ const Shadow = (() => {
         const li = +btn.dataset.shLine;
         const line = dlg.lines[li];
         if (!line) return;
+        const wasActive = dlgPlaying || dlgShadowing;
         stopDialogue(true);
         stopMine();
+        if (wasActive) render();
         const gen = ++dlgGen;
         updateDlgHighlight(li);
         playAtRate(line[0], line[2], () => gen !== dlgGen).then(() => {
@@ -541,10 +556,10 @@ const Shadow = (() => {
         if (document.querySelector(".deckmenu") || $("kbd-modal")?.open) return;
         if (e.target.isContentEditable || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
         if (/^(BUTTON|A|SUMMARY)$/.test(e.target.tagName) && (e.key === " " || e.key === "Enter")) return;
-        if (e.key === "Escape" && (autoLoop || isRecording() || dlgPlaying)) {
+        if (e.key === "Escape" && (autoLoop || isRecording() || dlgPlaying || dlgShadowing || dlgLineIdx >= 0)) {
           e.preventDefault();
-          if (dlgPlaying) { stopDialogue(true); render(); }
-          else if (autoLoop) { stopAuto(); Speech.stop(); render(); }
+          if (dlgPlaying || dlgShadowing || dlgLineIdx >= 0) { stopDialogue(true); render(); }
+          else if (autoLoop) { stopAuto(); Speech.stop(); if (typeof Dialogues !== "undefined") Dialogues.stop(); render(); }
           else stopRecording(true);
           return;
         }
@@ -558,13 +573,16 @@ const Shadow = (() => {
         if (act) { e.preventDefault(); act(); }
       });
     },
-    /* entering the view: sync prefs and start fresh */
-    start() {
+    syncPrefs() {
       syncAudioChecks("sh-male", "sh-rand", "sh-slow");
       rate = Prefs.slow() ? 0.75 : (rate === 1.15 ? 1.15 : 1);
+      syncRateUI();
+    },
+    /* entering the view: sync prefs and start fresh */
+    start() {
+      this.syncPrefs();
       if ($("sh-learned")) learnedOnly = $("sh-learned").checked;
       $("sh-pitch").checked = pitchOn();
-      syncRateUI();
       syncSourceUI();
       if (source === "dialogues") render();
       else next();

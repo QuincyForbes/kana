@@ -57,18 +57,23 @@ const Quiz = (() => {
   };
 
   /* response-time fluency timer + word-tile sentence builder state */
-  let cardShownAt = 0, timedCardKey = "", cardTurn = 0;
+  let cardShownAt = 0, hiddenAt = 0, timedCardKey = "", cardTurn = 0;
   let buildKey = "", buildBank = [], buildPicked = [];
   function resetTurn() {
     cardTurn++;
     timedCardKey = "";
     cardShownAt = 0;
+    hiddenAt = 0;
     session.rtMs = null;
     buildKey = "";
     buildBank = [];
     buildPicked = [];
   }
   function captureRT() {
+    if (hiddenAt > 0) {
+      if (!session.revealed && cardShownAt > 0) cardShownAt += performance.now() - hiddenAt;
+      hiddenAt = 0;
+    }
     if (cardShownAt > 0 && session.rtMs == null) {
       session.rtMs = Math.max(0, Math.round(performance.now() - cardShownAt));
     }
@@ -76,14 +81,24 @@ const Quiz = (() => {
   }
   function ensureBuilder(c) {
     const key = `${c.id}|${cardTurn}`;
-    if (buildKey === key && buildBank.length) return;
     const chunks = typeof S.sentenceChunks === "function" ? S.sentenceChunks(c) : null;
     if (!chunks || !chunks.length) { buildKey = ""; buildBank = []; buildPicked = []; return; }
+    if (buildKey === key && buildBank.length === chunks.length) {
+      buildBank.forEach((tile) => {
+        if (chunks[tile.idx]) tile.text = chunks[tile.idx].text;
+      });
+      return;
+    }
     const items = chunks.map((ch, idx) => ({ text: ch.text, kana: ch.kana || ch.text, idx }));
     if (items.length > 1) {
+      const target = chunks.map((ch) => ch.kana || ch.text).join("");
       let tries = 0;
       do { shuffle(items); tries++; }
-      while (tries < 6 && items.every((it, i) => it.idx === i));
+      while (tries < 6 && items.map((x) => x.kana).join("") === target);
+      if (items.map((x) => x.kana).join("") === target) {
+        const swapIdx = items.findIndex((x, i) => i > 0 && x.kana !== items[0].kana);
+        if (swapIdx > 0) [items[0], items[swapIdx]] = [items[swapIdx], items[0]];
+      }
     }
     buildKey = key;
     buildBank = items;
@@ -349,15 +364,15 @@ const Quiz = (() => {
     const used = new Set(buildPicked);
     const tray = buildPicked.length
       ? buildPicked.map((bi, pos) =>
-          `<button type="button" class="btile placed" lang="ja" data-unpick="${pos}" title="Remove tile">${esc(buildBank[bi].text)}</button>`).join("")
+          `<button type="button" class="btile placed" lang="ja" data-unpick="${pos}" title="Remove tile">${buildBank[bi].text}</button>`).join("")
       : `<span class="build-empty">Tap tiles in order to build the sentence</span>`;
     const bank = buildBank.map((tile, bi) => {
       const isUsed = used.has(bi);
-      const keyTag = bi < 9 ? `<kbd>${bi + 1}</kbd>` : "";
-      return `<button type="button" class="btile${isUsed ? " used" : ""}" lang="ja" data-pick="${bi}"${isUsed ? ' disabled aria-pressed="true"' : ' aria-pressed="false"'}>${esc(tile.text)}${keyTag}</button>`;
+      const keyTag = bi < 9 ? `<kbd aria-hidden="true">${bi + 1}</kbd>` : "";
+      return `<button type="button" class="btile${isUsed ? " used" : ""}" lang="ja" data-pick="${bi}"${isUsed ? ' disabled aria-pressed="true"' : ' aria-pressed="false"'}>${tile.text}${keyTag}</button>`;
     }).join("");
-    return `<div class="build-tray${fontCls}" aria-label="Assembled sentence">${tray}</div>
-      <div class="build-bank${fontCls}" aria-label="Word tiles">${bank}</div>
+    return `<div class="build-tray${fontCls}" role="group" aria-label="Assembled sentence">${tray}</div>
+      <div class="build-bank${fontCls}" role="group" aria-label="Word tiles">${bank}</div>
       <div class="qbtns">
         <button type="button" class="qb" id="bBuildCheck"${buildPicked.length ? "" : " disabled"}>Check <kbd>enter</kbd></button>
         <button type="button" class="qb ghost" id="bBuildClear"${buildPicked.length ? "" : " disabled"}>Clear</button>
@@ -368,10 +383,9 @@ const Quiz = (() => {
   function submitBuild(c) {
     if (!buildPicked.length) return;
     const assembledKana = buildPicked.map((bi) => buildBank[bi].kana).join("");
-    const assembledText = buildPicked.map((bi) => buildBank[bi].text).join("");
     const expected = c.kana.join("");
-    const ok = assembledKana === expected || assembledText === expected;
-    reveal({ ok, got: assembledText });
+    const ok = assembledKana === expected;
+    reveal({ ok, got: assembledKana });
   }
 
   function wireBuildUI(c) {
@@ -402,8 +416,17 @@ const Quiz = (() => {
   function refreshBuildUI(c) {
     const wrap = $("build-wrap");
     if (!wrap) return;
+    const hadFocus = wrap.contains(document.activeElement);
     wrap.innerHTML = buildUIHTML();
     wireBuildUI(c);
+    if (hadFocus) {
+      const target = (buildPicked.length === buildBank.length ? $("bBuildCheck") : null)
+        || wrap.querySelector(".build-bank .btile:not(:disabled)")
+        || $("bBuildCheck")
+        || wrap.querySelector(".build-tray .btile:last-child")
+        || $("bBuildClear");
+      if (target && !target.disabled) target.focus({ preventScroll: true });
+    }
   }
 
   function controlsHTML() {
@@ -449,7 +472,7 @@ const Quiz = (() => {
       ? `<div class="qcard-actions">${typeof S.bury === "function" ? `<button type="button" class="linkbtn" id="bBury" title="Hide this card until tomorrow (key: b)">Bury today <kbd>b</kbd></button>` : ""}${typeof S.suspend === "function" ? `<button type="button" class="linkbtn danger-link" id="bSuspend" title="Pause this card until you unsuspend it in Progress">Suspend</button>` : ""}</div>`
       : "";
     const four = settings.fourGrade && !S.sprinting();
-    const slowEasy = four && Number.isFinite(session.rtMs) && session.rtMs >= 4000;
+    const slowEasy = four && Number.isFinite(session.rtMs) && session.rtMs >= 4000 && session.rtMs <= 60000;
     const btns = four
       ? `<div class="qbtns qbtns-4">
           <button class="qb again" id="bAgain">Again${ivTag(c, 1)} <kbd>1</kbd></button>
@@ -486,6 +509,7 @@ const Quiz = (() => {
       const sp = S.sprinting();
       const picking = !session.revealed && !session.intro && session.choices.length > 0;
       const bld = !session.revealed && building();
+      const buryHint = sp ? "" : ` &nbsp; <kbd>b</kbd> bury`;
       const undoHint = sp ? "" : ` &nbsp; <kbd>u</kbd> undo`;
       const helpBtn = ` &nbsp; <button type="button" class="kbd-help" data-kbd-open title="All keyboard shortcuts (?)"><kbd>?</kbd> shortcuts</button>`;
       if (bld) {
@@ -493,9 +517,9 @@ const Quiz = (() => {
       } else if (picking) {
         kbd.innerHTML = `<kbd>1</kbd>–<kbd>4</kbd> pick &nbsp; <kbd>space</kbd> reveal &nbsp; <kbd>s</kbd> speak${undoHint}${helpBtn}`;
       } else if (settings.fourGrade && !sp) {
-        kbd.innerHTML = `<kbd>space</kbd>/<kbd>enter</kbd> reveal · check &nbsp; <kbd>1</kbd> again &nbsp; <kbd>2</kbd> hard &nbsp; <kbd>3</kbd> good &nbsp; <kbd>4</kbd> easy &nbsp; <kbd>b</kbd> bury &nbsp; <kbd>s</kbd> speak${undoHint}${helpBtn}`;
+        kbd.innerHTML = `<kbd>space</kbd>/<kbd>enter</kbd> reveal · check &nbsp; <kbd>1</kbd> again &nbsp; <kbd>2</kbd> hard &nbsp; <kbd>3</kbd> good &nbsp; <kbd>4</kbd> easy${buryHint} &nbsp; <kbd>s</kbd> speak${undoHint}${helpBtn}`;
       } else {
-        kbd.innerHTML = `<kbd>space</kbd>/<kbd>enter</kbd> reveal · check &nbsp; <kbd>1</kbd> again &nbsp; <kbd>2</kbd> got it &nbsp; <kbd>b</kbd> bury &nbsp; <kbd>s</kbd> speak${undoHint}${helpBtn}`;
+        kbd.innerHTML = `<kbd>space</kbd>/<kbd>enter</kbd> reveal · check &nbsp; <kbd>1</kbd> again &nbsp; <kbd>2</kbd> got it${buryHint} &nbsp; <kbd>s</kbd> speak${undoHint}${helpBtn}`;
       }
     }
     const c = session.current;
@@ -506,6 +530,7 @@ const Quiz = (() => {
       if (tk !== timedCardKey) {
         timedCardKey = tk;
         cardShownAt = performance.now();
+        hiddenAt = 0;
         session.rtMs = null;
       }
     }
@@ -516,7 +541,7 @@ const Quiz = (() => {
           CONFIG.levels.map((_, i) => `<i${i <= p.b ? ' class="on"' : ""}></i>`).join("")}</span>`
       : `<span class="newtag">new</span>`;
     let speedChip = "";
-    if (session.revealed && Number.isFinite(session.rtMs)) {
+    if (session.revealed && Number.isFinite(session.rtMs) && session.rtMs >= 100 && session.rtMs <= 60000) {
       const sec = (session.rtMs / 1000).toFixed(1);
       if (session.rtMs < 1500) speedChip = `<span class="qspeed fast" title="Fast recall">${sec}s ⚡</span>`;
       else if (session.rtMs >= 4000) speedChip = `<span class="qspeed slow" title="Slow recall — consider Good or Hard">${sec}s · slow</span>`;
@@ -598,10 +623,10 @@ const Quiz = (() => {
     const unseen = S.unseenCount();
     const more = Math.min(5, unseen);
     const capped = typeof S.revCapped === "function" ? S.revCapped() : 0;
-    const deckHasCards = S.deckCards().length > 0;
+    const deckHasCards = S.deckCards().some((c) => !S.isSuspended(c.id));
     const now = Date.now();
     const allDue = settings.deck !== "All decks"
-      ? CARDS.filter((c) => isDueRecord(Srs.record(c.id), now)).length
+      ? CARDS.filter((c) => !S.isSuspended(c.id) && !S.isBuried(c.id) && isDueRecord(Srs.record(c.id), now)).length
       : 0;
     $("qarea").innerHTML = `<div class="qcard"><div class="qdone">
       <p><b>${capped ? "Today's review cap reached." : "Nothing due."}</b> ${r ? `You reviewed ${r} card${r > 1 ? "s" : ""} — nice.` : ""}</p>
@@ -717,6 +742,14 @@ const Quiz = (() => {
 
   /* ---- wiring ---- */
   function wire() {
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) {
+        if (!session.revealed && cardShownAt > 0) hiddenAt = performance.now();
+      } else if (hiddenAt > 0) {
+        if (!session.revealed && cardShownAt > 0) cardShownAt += performance.now() - hiddenAt;
+        hiddenAt = 0;
+      }
+    });
     const modal = $("kbd-modal");
     if (modal) {
       if ($("kbd-close")) $("kbd-close").onclick = closeKbdModal;
@@ -793,6 +826,21 @@ const Quiz = (() => {
       S.saveSettings(patch);
       updateOptsBadge();
     };
+    const rebuildKeepingRequeued = () => {
+      if (S.sprinting() || session.practice) return;
+      const now = Date.now();
+      const requeued = session.queue.filter((c) => {
+        if (S.isSuspended(c.id) || S.isBuried(c.id)) return false;
+        const p = Srs.record(c.id);
+        return p && p.d > now && p.b === 0;
+      });
+      S.buildQueue(session.current);
+      requeued.forEach((c, idx) => {
+        if (!session.queue.includes(c))
+          session.queue.splice(Math.min(CONFIG.requeueGap + idx, session.queue.length), 0, c);
+      });
+      if (session.current) stats(); else { S.next(); show(); }
+    };
     const onChange = {
       qdeck: () => {
         if (S.sprinting()) stopSprint(false, false);
@@ -801,31 +849,14 @@ const Quiz = (() => {
       },
       qdir: () => { if (!S.sprinting()) S.repick(); resetTurn(); render(); },
       qmode: () => { S.repick(); resetTurn(); render(); },
-      qnewn: () => {
-        if (S.sprinting() || session.practice) return;
-        const now = Date.now();
-        const requeued = session.queue.filter((c) => {
-          const p = Srs.record(c.id);
-          return p && p.d > now && p.b === 0;
-        });
-        S.buildQueue(session.current);
-        requeued.forEach((c) => {
-          if (!session.queue.includes(c))
-            session.queue.splice(Math.min(CONFIG.requeueGap, session.queue.length), 0, c);
-        });
-        if (session.current) stats(); else { S.next(); show(); }
-      },
+      qnewn: rebuildKeepingRequeued,
       qspeak: () => {},
       qlearn: () => {}, /* takes effect from the next new card */
       qfonts: () => { S.repickFont(); render({ quiet: true }); },
       qkanji: () => { render({ quiet: true }); },
       q4grade: () => { render({ quiet: true }); },
       qret: () => { render({ quiet: true }); },
-      qmaxrev: () => {
-        if (S.sprinting() || session.practice) return;
-        S.buildQueue(session.current);
-        if (session.current) stats(); else { S.next(); show(); }
-      },
+      qmaxrev: rebuildKeepingRequeued,
       qsib: () => {},
     };
     Object.entries(onChange).forEach(([id, fn]) => {
@@ -867,7 +898,7 @@ const Quiz = (() => {
           refreshBuildUI(session.current);
           return;
         }
-        if (e.key === "Enter" && !keyboardFocused(t)) {
+        if ((e.key === "Enter" || e.key === " ") && !keyboardFocused(t)) {
           e.preventDefault();
           if (buildPicked.length) submitBuild(session.current);
           else reveal(null);
@@ -957,10 +988,27 @@ const Quiz = (() => {
   return {
     wire, drillCards, setDeck, setQuizMode, syncPrefs,
     /* entering the Quiz tab */
-    start() { syncPrefs(); if (S.resume()) show(); },
+    start() {
+      syncPrefs();
+      const prevCard = session.current;
+      const prevRevealed = session.revealed;
+      const prevMode = session.mode;
+      const prevFace = session.face;
+      const prevIntro = session.intro;
+      if (S.resume()) {
+        const sameCard = prevCard && session.current === prevCard
+          && session.mode === prevMode && session.face === prevFace && session.intro === prevIntro;
+        if (sameCard && (prevRevealed || building())) render({ quiet: true });
+        else show();
+      }
+    },
     /* leaving the Quiz tab abandons a running sprint */
     leave() { if (S.sprinting()) stopSprint(false, false); },
-    /* another tab changed the record: refresh the counts, keep the card */
-    refresh() { if (document.body.classList.contains("mode-quiz") && !S.sprinting()) stats(); },
+    /* another tab changed the record: refresh the counts, or re-render if current card was skipped */
+    refresh(cardChanged = false) {
+      if (cardChanged) resetTurn();
+      if (!document.body.classList.contains("mode-quiz") || S.sprinting()) return;
+      if (cardChanged) show(); else stats();
+    },
   };
 })();

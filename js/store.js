@@ -10,6 +10,7 @@ const KEYS = {
   settings: "kanaTrainerSettings.v1",   /* quiz deck, direction, mode, new/day, speak */
   days: "kanaTrainerDays.v1",           /* reviews per day — streak and heatmap      */
   newDay: "kanaTrainerNewDay.v1",       /* new cards introduced today {day, n}       */
+  revDay: "kanaTrainerRevDay.v1",       /* scheduled reviews done today {day, n}     */
   custom: "kanaTrainerCustom.v1",       /* custom CSV decks                          */
   you: "kanaTrainerYou.v1",             /* name / country / job for the intro deck   */
   confuse: "kanaTrainerConfuse.v1",     /* glyphs the learner mixes up {right: {wrong: n}} */

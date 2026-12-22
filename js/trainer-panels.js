@@ -63,28 +63,70 @@ const QuizPanels = (() => {
       refs: [...(d.refs || [])],
     }));
     const byName = new Map(out.map((d) => [d.name, d]));
+    const idMap = Object.create(null);
+    const pendingRefs = [];
     for (const inc of incoming || []) {
-      const ex = byName.get(inc.name);
-      if (!ex) {
-        const copy = {
+      const incIds = customIds(inc);
+      let target = byName.get(inc.name);
+      const cardPos = [];
+      if (!target) {
+        target = {
           name: inc.name,
           cards: (inc.cards || []).map((c) => ({ f: c.f, r: c.r || "", m: c.m || "" })),
-          refs: [...(inc.refs || [])],
+          refs: [],
         };
-        out.push(copy);
-        byName.set(copy.name, copy);
+        out.push(target);
+        byName.set(target.name, target);
+        (inc.cards || []).forEach((_, i) => cardPos.push(i));
       } else {
-        const seenCards = new Set(ex.cards.map((c) => `${c.f}\0${c.m}`));
+        const existingIdx = new Map();
+        target.cards.forEach((c, idx) => {
+          const k = `${c.f}\0${c.m}`;
+          if (!existingIdx.has(k)) existingIdx.set(k, idx);
+        });
         for (const c of inc.cards || []) {
           const key = `${c.f}\0${c.m}`;
-          if (!seenCards.has(key)) {
-            seenCards.add(key);
-            ex.cards.push({ f: c.f, r: c.r || "", m: c.m || "" });
+          if (existingIdx.has(key)) {
+            const idx = existingIdx.get(key);
+            if (!target.cards[idx].r && c.r) target.cards[idx].r = c.r;
+            cardPos.push(idx);
+          } else {
+            const idx = target.cards.length;
+            target.cards.push({ f: c.f, r: c.r || "", m: c.m || "" });
+            existingIdx.set(key, idx);
+            cardPos.push(idx);
           }
         }
-        ex.refs = [...new Set([...ex.refs, ...(inc.refs || [])])];
       }
+      const finalIds = customIds(target);
+      incIds.forEach((oldId, i) => {
+        const finalId = finalIds[cardPos[i]];
+        if (!finalId) return;
+        if (oldId !== finalId) idMap[oldId] = finalId;
+        idMap[`u:${inc.name}:${i}`] = finalId;
+      });
+      if (Array.isArray(inc.refs) && inc.refs.length) pendingRefs.push([target, inc.refs]);
     }
+    const mapId = (id) => (Object.hasOwn(idMap, id) ? idMap[id] : id);
+    for (const [target, refs] of pendingRefs) {
+      target.refs = [...new Set([...target.refs, ...refs.map(mapId)])];
+    }
+    return { decks: out, idMap };
+  };
+  const remapId = (id, idMap) => (Object.hasOwn(idMap, id) ? idMap[id] : id);
+  const remapProg = (prog, idMap) => {
+    const out = Object.create(null);
+    for (const [id, rec] of Object.entries(prog || {})) {
+      const to = remapId(id, idMap);
+      if (!Object.hasOwn(out, to)) out[to] = rec;
+      else out[to] = mergeProg({ [to]: out[to] }, { [to]: rec })[to];
+    }
+    return out;
+  };
+  const remapNotes = (notes, idMap) => {
+    const cleaned = cleanNotes(notes);
+    const out = Object.create(null);
+    for (const [id, txt] of Object.entries(cleaned)) out[remapId(id, idMap)] = txt;
     return out;
   };
 
@@ -147,6 +189,7 @@ const QuizPanels = (() => {
         }
         Srs.replace(prog);
         if (j.confuse) Confuse.replace(j.confuse); else Confuse.reset();
+        if (typeof Bury !== "undefined") Bury.reset();
         if (typeof Suspend !== "undefined") {
           if (Array.isArray(j.suspend)) Suspend.replace(j.suspend); else Suspend.reset();
         }
@@ -154,6 +197,7 @@ const QuizPanels = (() => {
         store.set(KEYS.notes, j.notes ? cleanNotes(j.notes) : {});
         store.set(KEYS.sprint, cleanSprint(j.sprint));
         store.set(KEYS.newDay, null);
+        store.set(KEYS.revDay, null);
         const cleanYou = {};
         if (j.you && typeof j.you === "object" && !Array.isArray(j.you)) {
           for (const k of ["name", "country", "job"])
@@ -196,6 +240,8 @@ const QuizPanels = (() => {
           toast.afterReload(`Imported ${what}`);
           return location.reload();
         }
+        if (typeof Custom.syncRuntime === "function") Custom.syncRuntime();
+        renderCustomList();
         toast(`Imported ${what}`);
         onImport();
       }).catch(() => alert("Couldn't read that file — try again."));
@@ -216,16 +262,19 @@ const QuizPanels = (() => {
           }
           const { j, prog, decks, what } = parsed;
           if (!confirm(`Merge the file's ${what} with what's saved in this browser?\n\nNewer reviews win per card; daily counts, notes, suspended cards and custom decks combine.`)) return;
+          let idMap = Object.create(null);
           if (decks) {
-            const combined = mergeDecks(Custom.decks, decks);
-            Custom.decks = combined;
-            store.set(KEYS.custom, combined);
+            const mergedDecks = mergeDecks(Custom.decks, decks);
+            idMap = mergedDecks.idMap;
+            Custom.decks = mergedDecks.decks;
+            store.set(KEYS.custom, mergedDecks.decks);
           }
-          Srs.merge(prog);
+          Srs.merge(remapProg(prog, idMap));
           store.set(KEYS.days, mergeDays(Srs.days(), j.days));
-          store.set(KEYS.notes, mergeNotes(store.get(KEYS.notes), j.notes));
+          store.set(KEYS.notes, mergeNotes(store.get(KEYS.notes), remapNotes(j.notes, idMap)));
           if (typeof Suspend !== "undefined") {
-            const mergedSusp = cleanSuspend([...Suspend.all(), ...(Array.isArray(j.suspend) ? j.suspend : [])]);
+            const incSusp = Array.isArray(j.suspend) ? j.suspend.map((id) => remapId(id, idMap)) : [];
+            const mergedSusp = cleanSuspend([...Suspend.all(), ...incSusp]);
             Suspend.replace(mergedSusp);
           }
           if (j.confuse) {
@@ -248,6 +297,8 @@ const QuizPanels = (() => {
             toast.afterReload(`Merged ${what}`);
             return location.reload();
           }
+          if (typeof Custom.syncRuntime === "function") Custom.syncRuntime();
+          renderCustomList();
           toast(`Merged ${what}`);
           onImport();
         }).catch(() => alert("Couldn't read that file — try again."));

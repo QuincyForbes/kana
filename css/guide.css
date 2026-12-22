@@ -278,12 +278,12 @@ button[data-rec-play]{width:auto;padding:0 12px;font-size:11.5px;letter-spacing:
 .pair-meta{display:inline-block;margin-left:8px;font-size:11.5px;letter-spacing:.05em;color:var(--ink-soft);white-space:nowrap}
 
 /* ---------- active pitch accent ear-trainer ---------- */
-.pitch-btns{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0 0}
-.pitch-btns button{position:relative;border:1px solid var(--rule);background:var(--cell);font-family:var(--body);
-  font-size:13px;padding:10px 8px;cursor:pointer;color:var(--ink);text-align:center;border-radius:2px}
+.pitch-btns{display:grid;grid-template-columns:1fr;gap:8px;margin:12px 0 0}
+.pitch-btns button{position:relative;border:1px solid var(--c-input-border,var(--rule));background:var(--cell);font-family:var(--body);
+  font-size:13px;padding:10px 12px 10px 30px;cursor:pointer;color:var(--ink);text-align:left;border-radius:2px}
 .pitch-btns button b{display:block;font-size:13.5px;font-weight:600;margin-bottom:2px}
 .pitch-btns button em{display:block;font-style:normal;font-size:11.5px;color:var(--ink-soft)}
-.pitch-btns .pbtn-k{position:absolute;top:5px;left:7px;font-size:10.5px;color:var(--ink-soft);opacity:.8}
+.pitch-btns .pbtn-k{position:absolute;top:50%;left:10px;transform:translateY(-50%);font-size:11px;font-weight:600;color:var(--ink-soft)}
 .pitch-btns button.is-right{border-color:var(--hira);background:var(--known-tint)}
 .pitch-btns button.is-wrong{border-color:var(--shu);background:var(--warn-bg)}
 .pitch-contour{min-height:12px;margin-top:10px}
@@ -295,7 +295,7 @@ button[data-rec-play]{width:auto;padding:0 12px;font-size:11.5px;letter-spacing:
 .pmora.is-l{border-bottom:2.5px solid var(--ink-soft)}
 .pmora.is-drop{border-right:2.5px solid var(--shu)}
 .pmora.is-rise{border-left:2px solid var(--hira)}
-.pmora.is-part{opacity:.68;background:transparent}
+.pmora.is-part{background:transparent;border-top-style:dashed;border-bottom-style:dashed}
 .pmora-ch{font-family:var(--kana);font-size:18px;line-height:1.15;color:var(--ink);display:inline-flex;align-items:baseline;gap:1px}
 .pmora-down{font-style:normal;font-family:var(--body);font-size:12px;font-weight:700;color:var(--shu)}
 .pmora-hl{font-size:10px;letter-spacing:.08em;color:var(--ink-soft);margin-top:2px}
@@ -307,12 +307,12 @@ button[data-rec-play]{width:auto;padding:0 12px;font-size:11.5px;letter-spacing:
 /* ---------- conjugation drill ---------- */
 .conjbox{margin-top:22px}
 .conj-filters{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 12px}
-.cchip{appearance:none;border:1px solid var(--rule);background:var(--paper);color:var(--ink-soft);
+.cchip{appearance:none;border:1px solid var(--c-input-border,var(--rule));background:var(--paper);color:var(--ink-soft);
   font-family:var(--body);font-size:12.5px;letter-spacing:.03em;padding:6px 11px;border-radius:2px;cursor:pointer}
 .cchip[aria-pressed="true"]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
 .conj-q{font-size:16px;margin:10px 0 12px}
 .conj-q b{font-size:21px;color:var(--hira)}
-.conj-q span{color:var(--ink-soft);font-size:14px}
+.conj-q > span{color:var(--ink-soft);font-size:14px}
 .conj-q em{font-style:normal;color:var(--shu);font-weight:600}
 .conj-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .conj-row input{flex:1 1 160px;min-width:0;max-width:100%;font:inherit;font-size:16px;padding:8px 11px;
@@ -322,7 +322,7 @@ button[data-rec-play]{width:auto;padding:0 12px;font-size:11.5px;letter-spacing:
 .conj-hint[hidden]{display:none}
 .conj-weak{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px;font-size:12.5px;color:var(--ink-soft)}
 .conj-weak[hidden]{display:none}
-.conj-reset{appearance:none;border:1px solid var(--rule);background:var(--paper);color:var(--ink-soft);
+.conj-reset{appearance:none;border:1px solid var(--c-input-border,var(--rule));background:var(--paper);color:var(--ink-soft);
   font-family:var(--body);font-size:11.5px;padding:4px 9px;border-radius:2px;cursor:pointer}
 
 /* ---------- stroke order + tracing ---------- */
@@ -336,9 +336,10 @@ button[data-rec-play]{width:auto;padding:0 12px;font-size:11.5px;letter-spacing:
 .trace-fb.ok{color:var(--hira)}
 .trace-fb.warn{color:var(--shu)}
 .tracebtns{display:flex;gap:6px;margin-top:6px;max-width:280px;flex-wrap:wrap}
-.tracebtns button{flex:1 1 auto;border:1px solid var(--rule);background:var(--cell);color:var(--ink-soft);
+.tracebtns button{flex:1 1 auto;border:1px solid var(--c-input-border,var(--rule));background:var(--cell);color:var(--ink-soft);
   font-family:var(--body);font-size:12px;padding:7px 8px;cursor:pointer;white-space:nowrap}
 .tracebtns button[aria-pressed="true"]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.tracebtns button:disabled{opacity:.45;cursor:default;transform:none}
 
 /* ---------- character detail modal ---------- */
 .detail-modal{
@@ -436,7 +437,8 @@ button:active{transform:scale(.97)}
   .jumpnav a{min-height:44px;display:inline-flex;align-items:center}
   .wordadd{min-width:44px;min-height:44px;display:inline-grid;place-items:center}
   .strokebtns button,.tracebtns button,.slowbtn,.toggle button,.pairplay,.mini-btn,.mini-chip,.pword,.tglyph,
-  .cchip,.conj-reset,.pitch-btns button,.pair-opt{min-height:44px}
+  .cchip,.conj-reset,.pitch-btns button,.pair-opt,#conj-in{min-height:44px}
+  .cchip{min-width:44px}
   table.mini td{padding-top:10px;padding-bottom:10px}
   .human{min-height:44px;display:inline-flex;align-items:center;padding:8px 0}
 }
@@ -454,7 +456,7 @@ button:active{transform:scale(.97)}
   section[hidden]{display:block!important}
   section{padding-top:24px}
   .jumpnav,.audiobar,#drill-sec,.toggle,.conjbox,.conj-filters,.conj-hint,.conj-weak,.pitchbox,
-  .pairbtns,.pairrow,.pairverdict,.trace-fb,
+  #pair-drill,.pair-opt,.pairbtns,.pairrow,.pairverdict,.trace-fb,
   .slowbtn,.speak,.warn,#audio-warn,.detail-modal,.strokebtns,table.mini td.play,.mini-btn .play{display:none!important}
   .tcard,.rule,.pcard,.afterkana{break-inside:avoid}
 }

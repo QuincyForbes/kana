@@ -307,7 +307,12 @@ is([pitchLabel(0), pitchLabel(1), pitchLabel(3), pitchLabel(3, 3)],
 /* Obsidian Spaced Repetition :: / ::: Markdown import & export round-trip */
 {
   const md = [
+    '---',
+    'title: JLPT N5 Vocab',
+    'tags: [japanese, flashcards]',
+    '---',
     '# JLPT N5 Vocab',
+    'Regular prose note line that should be skipped in Obsidian mode.',
     '---',
     '#flashcards/jp/vocab/n5',
     '<!-- review later -->',
@@ -315,14 +320,18 @@ is([pitchLabel(0), pitchLabel(1), pitchLabel(3), pitchLabel(3, 3)],
     '水 #noun ::: みず — water #vocab/nature',
     'ありがとう::thanks #polite',
     '駅::えき (station) #travel',
+    '行く::go (verb) #n5',
+    '二番::にばん — #2 #rank',
   ].join('\n');
   const parsed = Custom.parse(md);
   is(parsed, [
     { f: '食べる', r: 'たべる', m: 'to eat' },
     { f: '水', r: 'みず', m: 'water' },
-    { f: 'ありがとう', r: 'arigatou', m: 'thanks' },
+    { f: 'ありがとう', r: '', m: 'thanks' },
     { f: '駅', r: 'えき', m: 'station' },
-  ], 'Custom.parse handles Obsidian :: and ::: cards, skipping headings/rules/tags');
+    { f: '行く', r: '', m: 'go (verb)' },
+    { f: '二番', r: 'にばん', m: '#2' },
+  ], 'Custom.parse skips YAML frontmatter/prose, keeps kana-front r empty, preserves #2, and does not misparse go (verb)');
 
   const deck = {
     name: 'My N5 Deck',

@@ -181,6 +181,7 @@ const QuizSession = (() => {
   };
   const VALID_DIRS = ["jp", "en", "mix"];
   const VALID_MODES = ["flip", "type", "listen", "match", "hear", "cloze", "mixed", "build"];
+  const VALID_RETENTIONS = [0.85, 0.9, 0.95];
   /* modes: flip · type · listen · match · hear (hear a sound, pick its kana) · cloze · mixed · build */
   const settings = Object.assign({}, DEFAULTS, store.getObj(KEYS.settings));
   const validateSettings = () => {
@@ -189,9 +190,12 @@ const QuizSession = (() => {
     settings.newn = typeof settings.newn === "number" && Number.isFinite(settings.newn)
       ? Math.max(0, Math.min(50, Math.round(settings.newn)))
       : DEFAULTS.newn;
-    settings.retention = typeof settings.retention === "number" && Number.isFinite(settings.retention)
-      ? +Math.min(0.95, Math.max(0.80, settings.retention)).toFixed(2)
-      : DEFAULTS.retention;
+    if (typeof settings.retention === "number" && Number.isFinite(settings.retention)) {
+      settings.retention = VALID_RETENTIONS.reduce((best, r) =>
+        (Math.abs(r - settings.retention) < Math.abs(best - settings.retention) ? r : best), DEFAULTS.retention);
+    } else {
+      settings.retention = DEFAULTS.retention;
+    }
     settings.maxRev = typeof settings.maxRev === "number" && Number.isFinite(settings.maxRev)
       ? Math.max(0, Math.min(200, Math.round(settings.maxRev)))
       : DEFAULTS.maxRev;
@@ -252,7 +256,11 @@ const QuizSession = (() => {
     const bonus = session.bonusDay === today ? session.bonusNew : 0;
     return Math.max(0, settings.newn + bonus - newToday(today));
   };
-  const revToday = (day = ymd()) => Srs.days()[day] || 0;
+  const revToday = (day = ymd()) => {
+    const r = store.get(KEYS.revDay);
+    return r && r.day === day && Number.isFinite(r.n) ? r.n : 0;
+  };
+  const addRevToday = (by, day = ymd()) => store.set(KEYS.revDay, { day, n: Math.max(0, revToday(day) + by) });
   const revBudget = () => {
     if (!(settings.maxRev > 0)) return Infinity;
     const today = ymd();
@@ -580,9 +588,19 @@ const QuizSession = (() => {
 
   /* deal the next card (null when the queue has run dry) */
   function next() {
-    session.current = session.queue.shift() || null;
+    session.current = null;
+    while (session.queue.length) {
+      const cand = session.queue.shift();
+      if (!isSkipped(cand)) { session.current = cand; break; }
+    }
     /* a finished drill flows straight back into the scheduled queue */
-    if (!session.current && session.practice) { buildQueue(); session.current = session.queue.shift() || null; }
+    if (!session.current && session.practice) {
+      buildQueue();
+      while (session.queue.length) {
+        const cand = session.queue.shift();
+        if (!isSkipped(cand)) { session.current = cand; break; }
+      }
+    }
     session.face = pickFace();
     arrange();
     session.revealed = false;
@@ -620,7 +638,7 @@ const QuizSession = (() => {
   /* ---- 60s sprint: random cards against the clock. Speed practice, not
      review — grades go through practiceRecord, so a streak of hits can't
      push cards weeks ahead of schedule.                                    */
-  const sprintCards = () => deckCards().filter((c) => !c.custom);
+  const sprintCards = () => deckCards().filter((c) => !c.custom && !Suspend.has(c.id));
   function nextSprintCard() {
     const cards = sprintCards();
     /* avoid showing the same card twice running when there's a choice */
@@ -675,6 +693,7 @@ const QuizSession = (() => {
       practice: session.practice,
       force: session.force,
       wasNew: false,
+      wasRev: false,
       wasMissed: !good,
       wasIntro,
       face: session.face,
@@ -701,6 +720,7 @@ const QuizSession = (() => {
       }
     }
     if (!prev && Srs.record(c.id)) { step.wasNew = true; addNewToday(1, today); }
+    if (!session.practice && prev && !isRelearning(prev)) { step.wasRev = true; addRevToday(1, today); }
     session.reviewed++;
     next();
   }
@@ -712,6 +732,7 @@ const QuizSession = (() => {
     if (!u) return false;
     Srs.restore(u.card.id, u.prevProg);
     if (u.wasNew && u.day === ymd()) addNewToday(-1);
+    if (u.wasRev && u.day === ymd()) addRevToday(-1);
     if (u.confuse) Confuse.unnote(u.confuse[0], u.confuse[1]);
     if (u.buriedTwin) Bury.remove(u.buriedTwin);
     if (u.day) {
@@ -720,7 +741,7 @@ const QuizSession = (() => {
       else delete days[u.day];
       store.set(KEYS.days, days);
     }
-    session.queue = u.queue;
+    session.queue = u.queue.filter((x) => !isSkipped(x));
     session.current = u.card;
     session.practice = u.practice;
     session.force = u.force;
@@ -816,6 +837,15 @@ const QuizSession = (() => {
   function suspended() { return CARDS.filter((c) => Suspend.has(c.id)); }
   const isBuried = (id) => Bury.has(cardIdOf(id));
   const isSuspended = (id) => Suspend.has(cardIdOf(id));
+  function pruneSkipped() {
+    if (sprint) return false;
+    session.queue = session.queue.filter((x) => !isSkipped(x));
+    if (session.current && isSkipped(session.current)) {
+      next();
+      return true;
+    }
+    return false;
+  }
 
   /* response-time fluency & leech helpers */
   function slowKnown(minMs = 2500) {
@@ -839,7 +869,7 @@ const QuizSession = (() => {
 
   /* unscheduled practice drill of the current deck */
   function practiceDeck(limit) {
-    const pool = shuffle([...deckCards()]);
+    const pool = shuffle(deckCards().filter((c) => !Suspend.has(c.id)));
     const cards = Number.isFinite(limit) && limit > 0 ? pool.slice(0, limit) : pool;
     if (!cards.length) return false;
     sprint = null;
@@ -894,6 +924,7 @@ const QuizSession = (() => {
     sprint = null;
     undoStack.length = 0;
     introduced.clear();
+    if (!isDeck(settings.deck)) settings.deck = DEFAULTS.deck;
     session.reviewed = 0;
     session.correct = 0;
     session.missed = [];
@@ -911,6 +942,7 @@ const QuizSession = (() => {
     Bury.reset();
     Suspend.reset();
     store.set(KEYS.newDay, null);
+    store.set(KEYS.revDay, null);
     store.set(KEYS.days, {});
     store.set(KEYS.sprint, {});
     store.set(KEYS.notes, {});
@@ -944,7 +976,7 @@ const QuizSession = (() => {
     sprintCards, nextSprintCard, startSprint, endSprint,
     grade, undo, previewInterval, stats, missed, unseenCount,
     newToday, learnMore, revToday, reviewMore, revCapped,
-    bury, suspend, unsuspend, suspended, isBuried, isSuspended,
+    bury, suspend, unsuspend, suspended, isBuried, isSuspended, pruneSkipped,
     slowKnown, isLeech,
     drill, practiceDeck, setDeck, resume, restart, wipe,
   };

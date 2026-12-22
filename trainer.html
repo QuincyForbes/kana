@@ -15,14 +15,14 @@
 <meta name="theme-color" content="#F2F3EE" data-light="#F2F3EE" data-dark="#141814">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<script src="js/theme.js?v=33"></script>
+<script src="js/theme.js?v=34"></script>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cstyle%3Etext%7Bfill:%231B221E%7D@media(prefers-color-scheme:dark)%7Btext%7Bfill:%23E7ECE7%7D%7D%3C/style%3E%3Ctext y='.9em' font-size='85'%3Eア%3C/text%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&family=Zen+Old+Mincho:wght@600;900&family=Shippori+Mincho:wght@500;700&family=Klee+One:wght@400&family=IBM+Plex+Mono:wght@400;500&display=swap" onload="this.onload=null;this.rel='stylesheet'">
 <noscript><link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&family=Zen+Old+Mincho:wght@600;900&family=Shippori+Mincho:wght@500;700&family=Klee+One:wght@400&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet"></noscript>
-<link rel="stylesheet" href="css/trainer.css?v=33">
-<link rel="stylesheet" href="css/site.css?v=33">
+<link rel="stylesheet" href="css/trainer.css?v=34">
+<link rel="stylesheet" href="css/site.css?v=34">
 </head>
 <body class="has-bottomnav">
 <a class="skip" href="#main">Skip to content</a>
@@ -120,7 +120,7 @@
         <option value="0.90" selected>90% — balanced</option>
         <option value="0.95">95% — intensive</option>
       </select></label>
-      <label class="opt" title="Maximum scheduled reviews per day (0 = no limit)"><span>Max reviews / day</span><input type="number" id="qmaxrev" min="0" max="200" value="0" inputmode="numeric" placeholder="0"></label>
+      <label class="opt" title="Maximum scheduled reviews per day (0 = no limit)"><span>Max reviews / day</span><input type="number" id="qmaxrev" min="0" max="200" value="0" inputmode="numeric" placeholder="0" aria-label="Max reviews per day (0 for no limit)"></label>
       <span class="optchecks">
         <label title="Show each new card in full before it is asked"><input type="checkbox" id="qlearn" checked> introduce new cards first</label>
         <label><input type="checkbox" id="qspeak" checked> speak on reveal</label>
@@ -240,7 +240,7 @@
       <div><div class="plist-head"><h3>Known</h3></div><ul id="pknown"></ul></div>
       <div><div class="plist-head"><h3>Your mix-ups</h3><span class="plist-acts"><button id="pmixDrill" type="button" class="minibtn" hidden>drill these now</button></span></div><ul id="pmix"></ul></div>
       <div><div class="plist-head"><h3>Keeps tripping you</h3><span class="plist-acts"><button id="plapseDrill" type="button" class="minibtn" hidden>drill these now</button><button id="plapseSave" type="button" class="minibtn" hidden>save as a deck</button></span></div><ul id="plapse"></ul></div>
-      <div class="plist-col" id="pslow-wrap"><div class="plist-head"><h3>Slowest known</h3><div class="plist-acts"><button id="pslowDrill" type="button" class="minibtn" hidden>drill these now</button></div></div><ul id="pslow"></ul></div>
+      <div class="plist-col" id="pslow-wrap"><div class="plist-head"><h3>Slowest recalls</h3><div class="plist-acts"><button id="pslowDrill" type="button" class="minibtn" hidden>drill these now</button></div></div><ul id="pslow"></ul></div>
     </div>
     <div id="psusp-wrap" class="psusp" hidden><h3>Suspended cards</h3><ul id="psusp"></ul></div>
   </div>
@@ -295,25 +295,25 @@
   <button class="tab" role="tab" data-mode="progress" aria-controls="view-progress" aria-selected="false" tabindex="-1">Progress</button>
 </div>
 
-<script src="js/site.js?v=33"></script>
-<script src="js/store.js?v=33"></script>
-<script src="js/srs.js?v=33"></script>
-<script src="js/kana-data.js?v=33"></script>
-<script src="js/pitch-data.js?v=33"></script>
-<script src="js/phrase-kanji.js?v=33"></script>
-<script src="js/trainer-data.js?v=33"></script>
-<script src="js/legacy-ids.js?v=33"></script>
-<script src="js/decks.js?v=33"></script>
-<script src="js/trainer-romaji.js?v=33"></script>
-<script src="js/trainer-cards.js?v=33"></script>
-<script src="js/trainer-session.js?v=33"></script>
-<script src="js/trainer-ui.js?v=33"></script>
-<script src="js/dialogues.js?v=33"></script>
-<script src="js/trainer-study.js?v=33"></script>
-<script src="js/trainer-panels.js?v=33"></script>
-<script src="js/trainer-quiz.js?v=33"></script>
-<script src="js/trainer-progress.js?v=33"></script>
-<script src="js/trainer-shadow.js?v=33"></script>
-<script src="js/trainer.js?v=33"></script>
+<script src="js/site.js?v=34"></script>
+<script src="js/store.js?v=34"></script>
+<script src="js/srs.js?v=34"></script>
+<script src="js/kana-data.js?v=34"></script>
+<script src="js/pitch-data.js?v=34"></script>
+<script src="js/phrase-kanji.js?v=34"></script>
+<script src="js/trainer-data.js?v=34"></script>
+<script src="js/legacy-ids.js?v=34"></script>
+<script src="js/decks.js?v=34"></script>
+<script src="js/trainer-romaji.js?v=34"></script>
+<script src="js/trainer-cards.js?v=34"></script>
+<script src="js/trainer-session.js?v=34"></script>
+<script src="js/trainer-ui.js?v=34"></script>
+<script src="js/dialogues.js?v=34"></script>
+<script src="js/trainer-study.js?v=34"></script>
+<script src="js/trainer-panels.js?v=34"></script>
+<script src="js/trainer-quiz.js?v=34"></script>
+<script src="js/trainer-progress.js?v=34"></script>
+<script src="js/trainer-shadow.js?v=34"></script>
+<script src="js/trainer.js?v=34"></script>
 </body>
 </html>

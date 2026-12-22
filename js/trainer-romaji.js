@@ -21,7 +21,7 @@ function spokenRom(c) {
   return out.join("");
 }
 const answerRom = (c) => (c.type === "phrase" ? spokenRom(c) : c.type === "custom" ? (c.rom || c.reading || c.front) : c.rom);
-const speechText = (c) => (c.type === "phrase" ? c.kana.join("") : c.type === "kanji" ? c.furi : c.type === "custom" ? (c.reading || c.front) : c.say);
+const speechText = (c) => (c.type === "phrase" ? c.kana.join("") : c.type === "kanji" ? c.furi : c.type === "custom" ? (c.reading && /[぀-ヿ]/.test(c.reading) ? c.reading : c.front) : c.say);
 /* recorded clips cover the built-in content only — custom decks and the
    personalized intro rows are spoken by the browser */
 const hasClip = (c) => c.type !== "custom" && !c.custom;
@@ -86,13 +86,13 @@ function splitMorae(str) {
 const jpStrip = (s) => String(s).normalize("NFC").replace(/[\s\u3000・、。？！?!.,「」『』〜~]/g, "");
 const kataToHira = (s) => s.replace(/[ァ-ヶ]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0x60));
 const kanaNorm = (s) => kataToHira(jpStrip(s));
-const expectedKana = (c) => (c.type === "phrase" ? c.kana.join("") : c.type === "kanji" ? c.furi : c.type === "custom" ? (c.reading || c.front) : c.char);
+const expectedKana = (c) => (c.type === "phrase" ? c.kana.join("") : c.type === "kanji" ? c.furi : c.type === "custom" ? (c.reading && /[぀-ヿ]/.test(c.reading) ? c.reading : c.front) : c.char);
 const phraseKanjiText = (c) =>
   (c.type === "phrase" && typeof PHRASE_KANJI !== "undefined" && PHRASE_KANJI[c.id]
     ? PHRASE_KANJI[c.id].map((s) => s[0]).join("") : "");
 
 function kanaToTokens(str) {
-  if (typeof KANA2ROM === "undefined") return null;
+  if (!str || typeof KANA2ROM === "undefined") return null;
   const s = jpStrip(str);
   if (!s) return null;
   const tokens = [];
@@ -190,7 +190,7 @@ function cardRomRegex(card) {
   if (card.type === "kanji" && card.furi)
     return tokensToRegex(kanaToTokens(card.furi));
   if (card.type === "custom")
-    return tokensToRegex(kanaToTokens(card.reading || card.front));
+    return tokensToRegex(kanaToTokens(card.reading) || kanaToTokens(card.front));
   return null;
 }
 

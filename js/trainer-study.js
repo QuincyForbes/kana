@@ -250,7 +250,9 @@ const StudyView = (() => {
       if (dlgSec) {
         const filtersEl = dlgSec.querySelector(".dlg-filters");
         if (filtersEl) filtersEl.hidden = !!t;
-        if (t) {
+        if (sp.readable) {
+          dlgSec.hidden = true;
+        } else if (t) {
           dlgSec.querySelectorAll(".dlg-card").forEach((card) => {
             const hit = (card.dataset.k || "").includes(t);
             card.hidden = !hit;
@@ -259,9 +261,13 @@ const StudyView = (() => {
           dlgSec.hidden = !anyDlg;
         } else {
           if (typeof Dialogues !== "undefined" && typeof Dialogues.applyFilter === "function") Dialogues.applyFilter();
-          dlgSec.hidden = sp.readable || (focus && sec !== "dialogues");
+          dlgSec.hidden = focus && sec !== "dialogues";
         }
-        if (dlgSec.hidden && typeof Dialogues !== "undefined") Dialogues.stop();
+        if (typeof Dialogues !== "undefined") {
+          const hiddenActive = dlgSec.hidden
+            || [...dlgSec.querySelectorAll(".dlg-line.speaking, .dlg-play.on")].some((el) => el.closest(".dlg-card")?.hidden);
+          if (hiddenActive) Dialogues.stop();
+        }
       }
       document.querySelectorAll("#charts section").forEach((s) => {
         s.classList.toggle("dim", !!t);
@@ -398,6 +404,7 @@ const StudyView = (() => {
       if (e.key === "/" && !e.ctrlKey && !e.metaKey && !e.altKey
           && document.body.classList.contains("mode-study")
           && !document.querySelector(".deckmenu")
+          && !$("kbd-modal")?.open
           && !e.target.isContentEditable && !/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) {
         e.preventDefault();
         $("q").focus();

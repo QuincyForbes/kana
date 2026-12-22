@@ -128,17 +128,21 @@ none(DIALOGUES.flatMap((d) => d.lines.map((l) => l[2])).filter((t) => !listed.ha
   none(plays.filter((k) => !Object.hasOwn(ROM2KANA, k)), 'every guide.html data-play exists in ROM2KANA');
   none(playWords.filter((w) => !listed.has(w)), 'every guide.html data-play-word exists in tools/texts.json');
 
-  const oishiiPast = Conj.POOL.find((x) => x.base === 'おいしい' && x.target.startsWith('past ('));
-  const oishiiNeg = Conj.POOL.find((x) => x.base === 'おいしい' && x.target.startsWith('negative'));
+  const oishiiPast = Conj.POOL.find((x) => x.base === 'おいしい' && x.target.startsWith('polite past ('));
+  const oishiiNeg = Conj.POOL.find((x) => x.base === 'おいしい' && x.target.startsWith('polite negative'));
   const tabePast = Conj.POOL.find((x) => x.base === 'たべます' && x.target === 'past');
   const tabeNeg = Conj.POOL.find((x) => x.base === 'たべます' && x.target === 'negative');
-  const kireiNeg = Conj.POOL.find((x) => x.base === 'きれい' && x.target.startsWith('negative'));
+  const kireiNeg = Conj.POOL.find((x) => x.base === 'きれい' && x.target.startsWith('polite negative'));
   const kaeruTe = Conj.POOL.find((x) => x.base === 'かえる' && x.target === 'て-form');
   const hashiruTe = Conj.POOL.find((x) => x.base === 'はしる' && x.target === 'て-form');
   const ikuTe = Conj.POOL.find((x) => x.base === 'いく' && x.target === 'て-form');
   const kuruTe = Conj.POOL.find((x) => x.base === 'くる' && x.target === 'て-form');
   const kuruNai = Conj.POOL.find((x) => x.base === 'くる' && x.target === 'plain negative (ない)');
-  const iiPast = Conj.POOL.find((x) => x.base === 'いい' && x.target.startsWith('past ('));
+  const iiPast = Conj.POOL.find((x) => x.base === 'いい' && x.target.startsWith('polite past ('));
+  none(Conj.POOL.filter((x) => x.cat === 'adj' && !x.target.includes('polite')).map((x) => `${x.base}:${x.target}`),
+    'every guide-conj adjective target explicitly specifies polite');
+  is(Conj.RECORDED.has('しりません'), true, 'guide-conj RECORDED includes しりません');
+  none([...Conj.RECORDED].filter((w) => !listed.has(w)), 'every guide-conj RECORDED form exists in tools/texts.json');
   is(Conj.matches('oishiikattadesu', oishiiPast), false, 'guide-conj rejects *oishiikattadesu');
   is(Conj.matches('oishiikunaidesu', oishiiNeg), false, 'guide-conj rejects *oishiikunaidesu');
   is(Conj.matches('oishikattadesu', oishiiPast), true, 'guide-conj accepts oishikattadesu');

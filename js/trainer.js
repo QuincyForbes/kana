@@ -139,6 +139,7 @@ window.addEventListener("storage", (e) => {
   if (e.key === KEYS.voice || e.key === KEYS.audio) {
     Quiz.syncPrefs();
     syncAudioChecks("sh-male", "sh-rand", "sh-slow");
+    Shadow.syncPrefs?.();
     return;
   }
   if (e.key === KEYS.confuse) {
@@ -158,21 +159,24 @@ window.addEventListener("storage", (e) => {
   if (e.key === KEYS.bury || e.key === KEYS.suspend) {
     if (typeof Bury !== "undefined" && typeof Bury.reload === "function") Bury.reload();
     if (typeof Suspend !== "undefined" && typeof Suspend.reload === "function") Suspend.reload();
+    const changed = typeof QuizSession.pruneSkipped === "function" ? QuizSession.pruneSkipped() : false;
     updateDueBadge();
-    Quiz.refresh();
+    Quiz.refresh(changed);
     if (currentMode === "progress") Progress.render();
     return;
   }
   if (e.key === null) {
     Quiz.syncPrefs();
     syncAudioChecks("sh-male", "sh-rand", "sh-slow");
+    Shadow.syncPrefs?.();
     if (typeof Confuse.reload === "function") Confuse.reload();
     if (typeof Bury !== "undefined" && typeof Bury.reload === "function") Bury.reload();
     if (typeof Suspend !== "undefined" && typeof Suspend.reload === "function") Suspend.reload();
     syncCustomDeckOrder();
     Srs.reload();
+    const changed = typeof QuizSession.pruneSkipped === "function" ? QuizSession.pruneSkipped() : false;
     updateDueBadge();
-    Quiz.refresh();
+    Quiz.refresh(changed);
     if (currentMode === "study") StudyView.refresh();
     if (currentMode === "progress") Progress.render();
     return;
