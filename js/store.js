@@ -23,6 +23,9 @@ const KEYS = {
   guidePanel: "kanaGuidePanel.v1",      /* last guide panel (plain string)           */
   guideMode: "kanaGuideMode.v1",        /* guide display mode                        */
   backup: "kanaTrainerBackup.v1",       /* last backup export timestamp              */
+  bury: "kanaTrainerBury.v1",           /* cards buried for today {day, ids}         */
+  suspend: "kanaTrainerSuspend.v1",     /* permanently suspended card ids            */
+  conj: "kanaGuideConj.v1",             /* conjugation weak-form tracker             */
   voice: "kanaVoice.v1",                /* "f" | "m" (plain string)                  */
   audio: "kanaGuideAudio.v1",           /* {slow, rand}                              */
   theme: "kanaTheme.v1",                /* "light" | "dark" — owned by js/theme.js   */

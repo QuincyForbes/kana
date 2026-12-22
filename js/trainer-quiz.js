@@ -5,6 +5,7 @@
 const Quiz = (() => {
   const S = QuizSession, session = S.state, settings = S.settings;
   const { counterpart, clozeOf, listening, hearing, matching, clozing, typedApplies } = S;
+  const building = () => session.mode === "build" && !session.intro && typeof S.sentenceChunks === "function" && !!S.sentenceChunks(session.current);
   const FONT_LABEL = { gothic: "Gothic", mincho: "Mincho", hand: "Handwritten" };
   const againMins = Math.max(1, Math.round(CONFIG.againDelay / 60e3));
   const ivLabel = (d) => (d == null ? "" : !d ? `${againMins}m` : d >= 60 ? `${Math.round(d / 30)}mo` : `${d}d`);
@@ -55,9 +56,49 @@ const Quiz = (() => {
       el.focus({ preventScroll: true });
   };
 
+  /* response-time fluency timer + word-tile sentence builder state */
+  let cardShownAt = 0, timedCardKey = "", cardTurn = 0;
+  let buildKey = "", buildBank = [], buildPicked = [];
+  function resetTurn() {
+    cardTurn++;
+    timedCardKey = "";
+    cardShownAt = 0;
+    session.rtMs = null;
+    buildKey = "";
+    buildBank = [];
+    buildPicked = [];
+  }
+  function captureRT() {
+    if (cardShownAt > 0 && session.rtMs == null) {
+      session.rtMs = Math.max(0, Math.round(performance.now() - cardShownAt));
+    }
+    return session.rtMs;
+  }
+  function ensureBuilder(c) {
+    const key = `${c.id}|${cardTurn}`;
+    if (buildKey === key && buildBank.length) return;
+    const chunks = typeof S.sentenceChunks === "function" ? S.sentenceChunks(c) : null;
+    if (!chunks || !chunks.length) { buildKey = ""; buildBank = []; buildPicked = []; return; }
+    const items = chunks.map((ch, idx) => ({ text: ch.text, kana: ch.kana || ch.text, idx }));
+    if (items.length > 1) {
+      let tries = 0;
+      do { shuffle(items); tries++; }
+      while (tries < 6 && items.every((it, i) => it.idx === i));
+    }
+    buildKey = key;
+    buildBank = items;
+    buildPicked = [];
+  }
+  function chooseOption(glyph) {
+    captureRT();
+    S.choose(glyph);
+    render();
+  }
+
   /* draw the card the session just dealt, warming the clip after it */
   let preAudio = null;
   function show() {
+    resetTurn();
     const up = session.queue[0];
     if (up && hasClip(up) && !Prefs.randVoice()) {
       const url = Prefs.voiceDirs()[0] + encodeURIComponent(speechText(up)) + ".mp3";
@@ -72,7 +113,7 @@ const Quiz = (() => {
   }
   /* rebuild the queue from what's due and deal from it */
   const deal = () => { S.buildQueue(); S.next(); show(); };
-  function reveal(verdict) { S.reveal(verdict); render(); }
+  function reveal(verdict) { captureRT(); S.reveal(verdict); render(); }
   /* out of an introduction: on to the next card, or straight to "known" */
   function learned() { S.learned(); show(); }
   function knowIt() { S.knowIt(); show(); updateDueBadge(); }
@@ -125,21 +166,46 @@ const Quiz = (() => {
     $("qsession").hidden = true;
     $("sprint-left").textContent = "60";
     $("sprint-count").textContent = "0";
+    resetTurn();
     render();
   }
 
   function grade(good) {
     if (!session.current) return;
     Speech.stop();
-    S.grade(good);
-    if (S.sprinting()) { $("sprint-count").textContent = S.sprintCount(); render(); }
+    captureRT();
+    const rtMs = session.rtMs;
+    S.grade(good, { rtMs });
+    if (S.sprinting()) { $("sprint-count").textContent = S.sprintCount(); resetTurn(); render(); }
     else show();
     updateDueBadge();
+  }
+
+  function buryCurrent() {
+    const c = session.current;
+    if (!c || session.intro || S.sprinting() || typeof S.bury !== "function") return;
+    Speech.stop();
+    S.bury(c);
+    show();
+    updateDueBadge();
+    toast("Buried until tomorrow");
+  }
+
+  function suspendCurrent() {
+    const c = session.current;
+    if (!c || session.intro || S.sprinting() || typeof S.suspend !== "function") return;
+    if (!confirm(`Suspend "${cardJp(c)}"? It won't appear in quizzes until you unsuspend it in Progress.`)) return;
+    Speech.stop();
+    S.suspend(c);
+    show();
+    updateDueBadge();
+    toast("Card suspended — restore anytime in Progress");
   }
 
   function undo() {
     if (!S.undo()) return;
     Speech.stop();
+    resetTurn();
     render();
     updateDueBadge();
   }
@@ -197,6 +263,14 @@ const Quiz = (() => {
   }
 
   function faceHTML(c, face) {
+    /* Sentence builder: show English meaning up front; reveal shows full Japanese + romaji */
+    if (building()) {
+      if (!session.revealed) return meanBlock(esc(clozeGloss(c.mean)), false);
+      const jpText = (settings.kanji && renderPhraseRuby(c.id, false)) || esc(c.kana.join(""));
+      return kanaBlock(jpText, false, false)
+        + meanBlock(esc(c.mean), false)
+        + romBlock(esc(spokenRom(c)), false);
+    }
     /* Cloze: show the phrase with [ ？ ] for the particle and the meaning
        up front; reveal fills in the particle and shows the romaji. */
     if (clozing() && !session.intro) {
@@ -270,8 +344,74 @@ const Quiz = (() => {
     });
   }
 
+  function buildUIHTML() {
+    const fontCls = session.font ? ` font-${session.font}` : "";
+    const used = new Set(buildPicked);
+    const tray = buildPicked.length
+      ? buildPicked.map((bi, pos) =>
+          `<button type="button" class="btile placed" lang="ja" data-unpick="${pos}" title="Remove tile">${esc(buildBank[bi].text)}</button>`).join("")
+      : `<span class="build-empty">Tap tiles in order to build the sentence</span>`;
+    const bank = buildBank.map((tile, bi) => {
+      const isUsed = used.has(bi);
+      const keyTag = bi < 9 ? `<kbd>${bi + 1}</kbd>` : "";
+      return `<button type="button" class="btile${isUsed ? " used" : ""}" lang="ja" data-pick="${bi}"${isUsed ? ' disabled aria-pressed="true"' : ' aria-pressed="false"'}>${esc(tile.text)}${keyTag}</button>`;
+    }).join("");
+    return `<div class="build-tray${fontCls}" aria-label="Assembled sentence">${tray}</div>
+      <div class="build-bank${fontCls}" aria-label="Word tiles">${bank}</div>
+      <div class="qbtns">
+        <button type="button" class="qb" id="bBuildCheck"${buildPicked.length ? "" : " disabled"}>Check <kbd>enter</kbd></button>
+        <button type="button" class="qb ghost" id="bBuildClear"${buildPicked.length ? "" : " disabled"}>Clear</button>
+        <button type="button" class="qb ghost" id="bShow">Give up — show it</button>
+      </div>`;
+  }
+
+  function submitBuild(c) {
+    if (!buildPicked.length) return;
+    const assembledKana = buildPicked.map((bi) => buildBank[bi].kana).join("");
+    const assembledText = buildPicked.map((bi) => buildBank[bi].text).join("");
+    const expected = c.kana.join("");
+    const ok = assembledKana === expected || assembledText === expected;
+    reveal({ ok, got: assembledText });
+  }
+
+  function wireBuildUI(c) {
+    const wrap = $("build-wrap");
+    if (!wrap) return;
+    wrap.querySelectorAll("[data-pick]").forEach((b) => {
+      b.onclick = () => {
+        const bi = +b.dataset.pick;
+        if (buildPicked.includes(bi)) return;
+        buildPicked.push(bi);
+        refreshBuildUI(c);
+      };
+    });
+    wrap.querySelectorAll("[data-unpick]").forEach((b) => {
+      b.onclick = () => {
+        buildPicked.splice(+b.dataset.unpick, 1);
+        refreshBuildUI(c);
+      };
+    });
+    const chk = $("bBuildCheck");
+    if (chk) chk.onclick = () => submitBuild(c);
+    const clr = $("bBuildClear");
+    if (clr) clr.onclick = () => { buildPicked = []; refreshBuildUI(c); };
+    const showBtn = $("bShow");
+    if (showBtn) showBtn.onclick = () => reveal(null);
+  }
+
+  function refreshBuildUI(c) {
+    const wrap = $("build-wrap");
+    if (!wrap) return;
+    wrap.innerHTML = buildUIHTML();
+    wireBuildUI(c);
+  }
+
   function controlsHTML() {
     if (!session.revealed) {
+      if (building()) {
+        ensureBuilder(session.current);
+        return `<div class="build-wrap" id="build-wrap">${buildUIHTML()}</div>`;
+      }
       const replay = listening() || hearing()
         ? `<div class="qbtns"><button class="qb ghost" id="bReplay">🔊 play again</button></div>` : "";
       if (matching() || hearing() || clozing()) {
@@ -290,25 +430,36 @@ const Quiz = (() => {
     const c = session.current;
     const v = session.verdict;
     const cl = clozing() ? clozeOf(c) : null;
+    const bld = building();
     const glyph = cl ? cl[1] : hearing() ? c.char : matching() ? counterpart(c) : "";
     const verdict = v
-      ? `<p class="verdict ${v.ok ? "ok" : "no"}">${v.ok ? "Correct" : "Not quite"} — ${glyph ? `<span lang="ja">${esc(glyph)}</span> ` : ""}${matching() || cl ? "" : esc(answerRom(c))}${v.ok ? "" : ` (you answered: ${esc(v.got)})`}</p>`
+      ? bld
+        ? `<p class="verdict ${v.ok ? "ok" : "no"}">${v.ok ? "Correct!" : `Not quite — you built: <span lang="ja">${esc(v.got)}</span>`}</p>`
+        : `<p class="verdict ${v.ok ? "ok" : "no"}">${v.ok ? "Correct" : "Not quite"} — ${glyph ? `<span lang="ja">${esc(glyph)}</span> ` : ""}${matching() || cl ? "" : esc(answerRom(c))}${v.ok ? "" : ` (you answered: ${esc(v.got)})`}</p>`
       : "";
     const hint = cl ? `<p class="qmnem">${esc(cl[2])}</p>` : "";
     const m = matching() ? mnemOf(c, counterpart(c)) : mnemOf(c);
     const mnem = m ? `<p class="qmnem">${m}</p>` : "";
+    const isLeech = !S.sprinting() && (typeof S.isLeech === "function" ? S.isLeech(c) : ((Srs.record(c.id)?.l || 0) >= 5));
+    const leech = isLeech
+      ? `<p class="qleech" role="note">Tricky card (5+ misses) — add a memory note below or bury/suspend it for now.</p>`
+      : "";
     const noteBox = noteBoxHTML(c);
+    const cardActs = !S.sprinting() && (typeof S.bury === "function" || typeof S.suspend === "function")
+      ? `<div class="qcard-actions">${typeof S.bury === "function" ? `<button type="button" class="linkbtn" id="bBury" title="Hide this card until tomorrow (key: b)">Bury today <kbd>b</kbd></button>` : ""}${typeof S.suspend === "function" ? `<button type="button" class="linkbtn danger-link" id="bSuspend" title="Pause this card until you unsuspend it in Progress">Suspend</button>` : ""}</div>`
+      : "";
     const four = settings.fourGrade && !S.sprinting();
+    const slowEasy = four && Number.isFinite(session.rtMs) && session.rtMs >= 4000;
     const btns = four
       ? `<div class="qbtns qbtns-4">
           <button class="qb again" id="bAgain">Again${ivTag(c, 1)} <kbd>1</kbd></button>
           <button class="qb ghost" id="bHard">Hard${ivTag(c, 2)} <kbd>2</kbd></button>
           <button class="qb" id="bGood">Good${ivTag(c, 3)} <kbd>3</kbd></button>
-          <button class="qb ghost" id="bEasy">Easy${ivTag(c, 4)} <kbd>4</kbd></button></div>`
+          <button class="qb ghost${slowEasy ? " slow-hint" : ""}" id="bEasy"${slowEasy ? ' title="Slow recall (4s+) — Good or Hard may fit better"' : ""}>Easy${ivTag(c, 4)}${slowEasy ? ' <span class="rt-hint" aria-label="slow recall">4s+</span>' : ""} <kbd>4</kbd></button></div>`
       : `<div class="qbtns">
           <button class="qb again" id="bAgain">Again${ivTag(c, 1)} <kbd>1</kbd></button>
           <button class="qb" id="bGood">Got it${ivTag(c, 3)} <kbd>2</kbd></button></div>`;
-    return `${verdict}${hint}${mnem}${noteBox}${btns}`;
+    return `${verdict}${hint}${mnem}${leech}${noteBox}${btns}${cardActs}`;
   }
 
   function modeNoteHTML() {
@@ -319,6 +470,8 @@ const Quiz = (() => {
       return `<p class="qwarn qmode-note">This deck has no particle-cloze phrases — showing regular cards instead.</p>`;
     if (settings.mode === "match" && !cards.some((x) => x.type === "char" && counterpart(x)))
       return `<p class="qwarn qmode-note">This deck has no hiragana ↔ katakana pairs — showing regular cards instead.</p>`;
+    if (settings.mode === "build" && (typeof S.sentenceChunks !== "function" || !cards.some((x) => S.sentenceChunks(x))))
+      return `<p class="qwarn qmode-note">This deck has no buildable phrases — try <b>Basic grammar</b> or <b>All phrases</b> (showing regular cards instead).</p>`;
     return "";
   }
 
@@ -332,24 +485,43 @@ const Quiz = (() => {
     if (kbd) {
       const sp = S.sprinting();
       const picking = !session.revealed && !session.intro && session.choices.length > 0;
+      const bld = !session.revealed && building();
       const undoHint = sp ? "" : ` &nbsp; <kbd>u</kbd> undo`;
-      if (picking) {
-        kbd.innerHTML = `<kbd>1</kbd>–<kbd>4</kbd> pick &nbsp; <kbd>space</kbd> reveal &nbsp; <kbd>s</kbd> speak${undoHint}`;
+      const helpBtn = ` &nbsp; <button type="button" class="kbd-help" data-kbd-open title="All keyboard shortcuts (?)"><kbd>?</kbd> shortcuts</button>`;
+      if (bld) {
+        kbd.innerHTML = `<kbd>1</kbd>–<kbd>9</kbd> tile &nbsp; <kbd>⌫</kbd> undo tile &nbsp; <kbd>enter</kbd> check &nbsp; <kbd>s</kbd> speak${undoHint}${helpBtn}`;
+      } else if (picking) {
+        kbd.innerHTML = `<kbd>1</kbd>–<kbd>4</kbd> pick &nbsp; <kbd>space</kbd> reveal &nbsp; <kbd>s</kbd> speak${undoHint}${helpBtn}`;
       } else if (settings.fourGrade && !sp) {
-        kbd.innerHTML = `<kbd>space</kbd>/<kbd>enter</kbd> reveal · check &nbsp; <kbd>1</kbd> again &nbsp; <kbd>2</kbd> hard &nbsp; <kbd>3</kbd> good &nbsp; <kbd>4</kbd> easy &nbsp; <kbd>s</kbd> speak${undoHint}`;
+        kbd.innerHTML = `<kbd>space</kbd>/<kbd>enter</kbd> reveal · check &nbsp; <kbd>1</kbd> again &nbsp; <kbd>2</kbd> hard &nbsp; <kbd>3</kbd> good &nbsp; <kbd>4</kbd> easy &nbsp; <kbd>b</kbd> bury &nbsp; <kbd>s</kbd> speak${undoHint}${helpBtn}`;
       } else {
-        kbd.innerHTML = `<kbd>space</kbd>/<kbd>enter</kbd> reveal · check &nbsp; <kbd>1</kbd> again &nbsp; <kbd>2</kbd> got it &nbsp; <kbd>s</kbd> speak${undoHint}`;
+        kbd.innerHTML = `<kbd>space</kbd>/<kbd>enter</kbd> reveal · check &nbsp; <kbd>1</kbd> again &nbsp; <kbd>2</kbd> got it &nbsp; <kbd>b</kbd> bury &nbsp; <kbd>s</kbd> speak${undoHint}${helpBtn}`;
       }
     }
     const c = session.current;
     if (!c) return renderDone();
     if (session.intro) return renderIntro(c, quiet);
+    if (!session.revealed) {
+      const tk = `${c.id}|${session.mode}|${session.face}|${cardTurn}`;
+      if (tk !== timedCardKey) {
+        timedCardKey = tk;
+        cardShownAt = performance.now();
+        session.rtMs = null;
+      }
+    }
     const p = Srs.record(c.id);
     const levels = CONFIG.levels.length;
     const level = p
       ? `<span class="dots" role="img" aria-label="Level ${p.b + 1} of ${levels}" title="Level ${p.b + 1} of ${levels} — the further off a card's next review, the higher its level">${
           CONFIG.levels.map((_, i) => `<i${i <= p.b ? ' class="on"' : ""}></i>`).join("")}</span>`
       : `<span class="newtag">new</span>`;
+    let speedChip = "";
+    if (session.revealed && Number.isFinite(session.rtMs)) {
+      const sec = (session.rtMs / 1000).toFixed(1);
+      if (session.rtMs < 1500) speedChip = `<span class="qspeed fast" title="Fast recall">${sec}s ⚡</span>`;
+      else if (session.rtMs >= 4000) speedChip = `<span class="qspeed slow" title="Slow recall — consider Good or Hard">${sec}s · slow</span>`;
+      else speedChip = `<span class="qspeed" title="Response time">${sec}s</span>`;
+    }
     const fontTag = session.font && FONT_LABEL[session.font]
       ? `<span class="qfont-tag">${FONT_LABEL[session.font]}</span>` : "";
     const drillLeft = session.queue.length + 1;
@@ -358,7 +530,7 @@ const Quiz = (() => {
       : "";
     $("qarea").innerHTML = `${drillBanner}${modeNoteHTML()}<div class="qcard">
       <span class="tag">${esc(c.deck)}${fontTag}</span>
-      <span class="box">${level}</span>
+      <span class="box">${speedChip}${level}</span>
       ${faceHTML(c, session.face)}${controlsHTML()}
     </div>`;
     if ($("qexit-drill")) $("qexit-drill").onclick = deal;
@@ -369,7 +541,8 @@ const Quiz = (() => {
     }
     if (quiet) return;
     if (!session.revealed)
-      announce(listening() ? "Listen, then type what you hear." : hearing() ? "Listen, then choose the kana you hear."
+      announce(building() ? `Build the sentence. ${esc(clozeGloss(c.mean))}`
+        : listening() ? "Listen, then type what you hear." : hearing() ? "Listen, then choose the kana you hear."
         : clozing() ? `Choose the missing particle. ${esc(clozeGloss(c.mean))}`
         : session.face === "jp" ? `<span lang="ja">${esc(cardJp(c))}</span>`
         : esc(c.type === "phrase" ? clozeGloss(c.mean) : cardGloss(c)));
@@ -424,26 +597,30 @@ const Quiz = (() => {
        rather than sending the learner to the settings to raise a number    */
     const unseen = S.unseenCount();
     const more = Math.min(5, unseen);
+    const capped = typeof S.revCapped === "function" ? S.revCapped() : 0;
     const deckHasCards = S.deckCards().length > 0;
     const now = Date.now();
     const allDue = settings.deck !== "All decks"
       ? CARDS.filter((c) => isDueRecord(Srs.record(c.id), now)).length
       : 0;
     $("qarea").innerHTML = `<div class="qcard"><div class="qdone">
-      <p><b>Nothing due.</b> ${r ? `You reviewed ${r} card${r > 1 ? "s" : ""} — nice.` : ""}</p>
+      <p><b>${capped ? "Today's review cap reached." : "Nothing due."}</b> ${r ? `You reviewed ${r} card${r > 1 ? "s" : ""} — nice.` : ""}</p>
       ${summary}
-      <p>${more
+      <p>${capped
+        ? `${capped} more review${capped === 1 ? "" : "s"} waiting past today's cap.`
+        : more
         ? `Today's new cards are done, with ${unseen} still unseen in this deck. Come back later for reviews, or keep going.`
         : settings.deck === "Your mix-ups" ? "This deck fills as you slip up in pick-the-kana questions. Nothing is waiting in it yet."
         : "Come back later for reviews, or pick another deck."}</p>
-      <div class="qbtns">${more ? `<button class="qb" id="qmore">Learn ${more} more</button>` : ""}${allDue ? `<button class="qb${more ? " ghost" : ""}" id="qalldue">Review ${allDue} due in All decks</button>` : ""}${deckHasCards ? `<button class="qb ghost" id="qpractice">Practice deck anyway</button>` : ""}<button class="qb ghost" id="qrefill">Check again</button></div>
+      <div class="qbtns">${capped ? `<button class="qb" id="qrevmore">Review 10 more</button>` : ""}${more ? `<button class="qb${capped ? " ghost" : ""}" id="qmore">Learn ${more} more</button>` : ""}${allDue ? `<button class="qb${capped || more ? " ghost" : ""}" id="qalldue">Review ${allDue} due in All decks</button>` : ""}${deckHasCards ? `<button class="qb ghost" id="qpractice">Practice deck anyway</button>` : ""}<button class="qb ghost" id="qrefill">Check again</button></div>
     </div></div>`;
-    announce("Nothing due.");
+    announce(capped ? "Today's review cap reached." : "Nothing due.");
     $("qrefill").onclick = deal;
+    if (capped && $("qrevmore")) $("qrevmore").onclick = () => { if (typeof S.reviewMore === "function") { S.reviewMore(10); show(); } };
     if (more) $("qmore").onclick = () => { S.learnMore(more); show(); };
     if (allDue) $("qalldue").onclick = () => { setDeck("All decks"); deal(); };
     if (deckHasCards) $("qpractice").onclick = () => { if (typeof S.practiceDeck === "function" && S.practiceDeck()) show(); };
-    focusInCard($("qmore") || $("qalldue") || $("qpractice") || $("qrefill"));
+    focusInCard($("qrevmore") || $("qmore") || $("qalldue") || $("qpractice") || $("qrefill"));
   }
 
   function wireRevealed(c, quiet = false) {
@@ -452,6 +629,8 @@ const Quiz = (() => {
     if ($("bHard")) $("bHard").onclick = () => grade(2);
     $("bGood").onclick = () => grade(3);
     if ($("bEasy")) $("bEasy").onclick = () => grade(4);
+    if ($("bBury")) $("bBury").onclick = buryCurrent;
+    if ($("bSuspend")) $("bSuspend").onclick = suspendCurrent;
     wireNoteBox(c);
     if (quiet) return;
     /* focus the grade the verdict suggests (or Good on flip) — Enter then continues */
@@ -461,8 +640,13 @@ const Quiz = (() => {
   }
 
   function wirePrompt(c, quiet = false) {
+    if (building()) {
+      wireBuildUI(c);
+      if (!quiet) focusInCard($("build-wrap")?.querySelector(".btile:not(:disabled)") || $("bShow"));
+      return;
+    }
     document.querySelectorAll("[data-match]").forEach((b) =>
-      b.addEventListener("click", () => { S.choose(b.dataset.match); render(); }));
+      b.addEventListener("click", () => chooseOption(b.dataset.match)));
     const showBtn = $("bShow");
     if (showBtn) showBtn.onclick = () => reveal(null);
     const rep = $("bReplay");
@@ -492,6 +676,8 @@ const Quiz = (() => {
   }
 
   const updateOptsBadge = () => {
+    const retVal = Number(settings.retention);
+    const sibDef = S.DEFAULTS && typeof S.DEFAULTS.sibBury === "boolean" ? S.DEFAULTS.sibBury : false;
     const n = (settings.dir !== "jp" ? 1 : 0)
       + (settings.newn !== 10 ? 1 : 0)
       + (settings.speak === false ? 1 : 0)
@@ -499,14 +685,61 @@ const Quiz = (() => {
       + (settings.fonts ? 1 : 0)
       + (settings.kanji ? 1 : 0)
       + (settings.fourGrade ? 1 : 0)
+      + (Number.isFinite(retVal) && retVal > 0 && Math.abs(retVal - 0.9) > 0.001 ? 1 : 0)
+      + ((settings.maxRev || 0) > 0 ? 1 : 0)
+      + (!!settings.sibBury !== sibDef ? 1 : 0)
       + (Prefs.randVoice() || Prefs.voice() === "m" ? 1 : 0)
       + (Prefs.slow() ? 1 : 0);
     const btn = $("qopts-btn");
     if (btn) btn.innerHTML = n ? `Options <span class="opt-cnt">${n}</span>` : "Options";
   };
 
+  /* ---- keyboard shortcuts modal (?) ---- */
+  let kbdLastFocus = null;
+  function openKbdModal() {
+    const modal = $("kbd-modal");
+    if (!modal) return;
+    if (modal.open) { closeKbdModal(); return; }
+    kbdLastFocus = document.activeElement;
+    if (typeof modal.showModal === "function") modal.showModal();
+    else modal.setAttribute("open", "");
+  }
+  function closeKbdModal() {
+    const modal = $("kbd-modal");
+    if (!modal || !modal.open) return;
+    if (typeof modal.close === "function") modal.close();
+    else modal.removeAttribute("open");
+    if (kbdLastFocus && typeof kbdLastFocus.focus === "function") {
+      try { kbdLastFocus.focus({ preventScroll: true }); } catch {}
+    }
+    kbdLastFocus = null;
+  }
+
   /* ---- wiring ---- */
   function wire() {
+    const modal = $("kbd-modal");
+    if (modal) {
+      if ($("kbd-close")) $("kbd-close").onclick = closeKbdModal;
+      modal.addEventListener("click", (e) => { if (e.target === modal) closeKbdModal(); });
+      modal.addEventListener("close", () => {
+        if (kbdLastFocus && typeof kbdLastFocus.focus === "function") {
+          try { kbdLastFocus.focus({ preventScroll: true }); } catch {}
+        }
+        kbdLastFocus = null;
+      });
+    }
+    document.addEventListener("click", (e) => {
+      if (e.target.closest("[data-kbd-open]")) openKbdModal();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key !== "?" || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (document.querySelector(".deckmenu")) return;
+      const t = e.target;
+      if (t.isContentEditable || /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)) return;
+      e.preventDefault();
+      openKbdModal();
+    });
+
     const deckSel = $("qdeck");
     const fillDecks = () => {
       const deckGroups = [
@@ -530,6 +763,9 @@ const Quiz = (() => {
       $("qfonts").checked = !!settings.fonts;
       $("qkanji").checked = !!settings.kanji;
       $("q4grade").checked = !!settings.fourGrade;
+      if ($("qret")) $("qret").value = Number(settings.retention || 0.9).toFixed(2);
+      if ($("qmaxrev")) $("qmaxrev").value = settings.maxRev || 0;
+      if ($("qsib")) $("qsib").checked = !!settings.sibBury;
     };
     syncSettingsUI();
 
@@ -542,11 +778,19 @@ const Quiz = (() => {
     const saveSettings = () => {
       const newn = Math.min(50, Math.max(0, Math.round(+$("qnewn").value || 0)));
       $("qnewn").value = newn;
-      S.saveSettings({
+      const patch = {
         deck: $("qdeck").value, dir: $("qdir").value, mode: $("qmode").value,
         newn, speak: $("qspeak").checked, learn: $("qlearn").checked,
         fonts: $("qfonts").checked, kanji: $("qkanji").checked, fourGrade: $("q4grade").checked,
-      });
+      };
+      if ($("qret")) patch.retention = Number($("qret").value) || 0.9;
+      if ($("qmaxrev")) {
+        const maxRev = Math.min(200, Math.max(0, Math.round(+$("qmaxrev").value || 0)));
+        $("qmaxrev").value = maxRev;
+        patch.maxRev = maxRev;
+      }
+      if ($("qsib")) patch.sibBury = $("qsib").checked;
+      S.saveSettings(patch);
       updateOptsBadge();
     };
     const onChange = {
@@ -555,8 +799,8 @@ const Quiz = (() => {
         S.setDeck($("qdeck").value);
         deal();
       },
-      qdir: () => { if (!S.sprinting()) S.repick(); render(); },
-      qmode: () => { S.repick(); render(); },
+      qdir: () => { if (!S.sprinting()) S.repick(); resetTurn(); render(); },
+      qmode: () => { S.repick(); resetTurn(); render(); },
       qnewn: () => {
         if (S.sprinting() || session.practice) return;
         const now = Date.now();
@@ -576,9 +820,17 @@ const Quiz = (() => {
       qfonts: () => { S.repickFont(); render({ quiet: true }); },
       qkanji: () => { render({ quiet: true }); },
       q4grade: () => { render({ quiet: true }); },
+      qret: () => { render({ quiet: true }); },
+      qmaxrev: () => {
+        if (S.sprinting() || session.practice) return;
+        S.buildQueue(session.current);
+        if (session.current) stats(); else { S.next(); show(); }
+      },
+      qsib: () => {},
     };
-    Object.entries(onChange).forEach(([id, fn]) =>
-      on(id, "change", () => { saveSettings(); fn(); }));
+    Object.entries(onChange).forEach(([id, fn]) => {
+      if ($(id)) on(id, "change", () => { saveSettings(); fn(); });
+    });
 
     /* Space/Enter belong to a control the user Tabbed onto; a button that
        only holds focus because it was just clicked doesn't claim them.
@@ -590,7 +842,7 @@ const Quiz = (() => {
     const keyboardFocused = (t) => tabbed && /^(BUTTON|A|SUMMARY)$/.test(t.tagName);
     document.addEventListener("keydown", (e) => {
       if (!document.body.classList.contains("mode-quiz")) return;
-      if (document.querySelector(".deckmenu")) return;
+      if (document.querySelector(".deckmenu") || $("kbd-modal")?.open) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       /* typing anywhere — answer box, deck name, the CSV textarea — or
          operating disclosures/options is never a card shortcut              */
@@ -598,19 +850,43 @@ const Quiz = (() => {
       if (t.isContentEditable || /^(INPUT|SELECT|TEXTAREA|SUMMARY)$/.test(t.tagName)) return;
       if (t.closest?.(".panel, .qopts") || t.id === "qopts-btn") return;
       const k = e.key.toLowerCase();
+      /* Sentence-builder keyboard controls: 1-9 pick tile, Backspace removes last, Enter checks */
+      if (!session.revealed && building()) {
+        if (/^[1-9]$/.test(k)) {
+          const bi = +k - 1;
+          if (buildBank[bi] && !buildPicked.includes(bi)) {
+            e.preventDefault();
+            buildPicked.push(bi);
+            refreshBuildUI(session.current);
+          }
+          return;
+        }
+        if (e.key === "Backspace" && buildPicked.length) {
+          e.preventDefault();
+          buildPicked.pop();
+          refreshBuildUI(session.current);
+          return;
+        }
+        if (e.key === "Enter" && !keyboardFocused(t)) {
+          e.preventDefault();
+          if (buildPicked.length) submitBuild(session.current);
+          else reveal(null);
+          return;
+        }
+      }
       if (e.key === " " || e.key === "Enter") {
         if (keyboardFocused(t)) return;
         if (!session.revealed && session.current) { e.preventDefault(); session.intro ? learned() : reveal(null); }
         else if (e.key === " " && session.revealed && !session.verdict) { e.preventDefault(); grade(3); }
       } else if (/^[1-4]$/.test(k) && !session.revealed && !session.intro && session.choices[+k - 1]) {
         e.preventDefault();
-        S.choose(session.choices[+k - 1]);
-        render();
+        chooseOption(session.choices[+k - 1]);
       }
       else if (k === "1" && session.revealed) { e.preventDefault(); grade(1); }
       else if (k === "2" && session.revealed) { e.preventDefault(); grade(settings.fourGrade && !S.sprinting() ? 2 : 3); }
       else if (k === "3" && session.revealed && settings.fourGrade && !S.sprinting()) { e.preventDefault(); grade(3); }
       else if (k === "4" && session.revealed && settings.fourGrade && !S.sprinting()) { e.preventDefault(); grade(4); }
+      else if (k === "b" && session.current && !session.intro && !S.sprinting()) { e.preventDefault(); buryCurrent(); }
       else if (k === "s" && session.current) { e.preventDefault(); speak(session.current, { slow: e.shiftKey }); }
       else if (k === "u") { e.preventDefault(); undo(); }
     });
@@ -669,7 +945,7 @@ const Quiz = (() => {
   function setQuizMode(m) {
     if (S.setMode(m)) {
       $("qmode").value = m;
-      if (session.current) S.repick();
+      if (session.current) { S.repick(); resetTurn(); }
     }
   }
   function syncPrefs() {

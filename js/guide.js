@@ -63,12 +63,12 @@
     btn.classList.add('on');
     setTimeout(() => btn.classList.remove('on'), Math.max(180, ms));
   }
-  function speakText(text, btn) {
+  function speakText(text, btn, rate) {
     if (!window.speechSynthesis || !text) return false;
     stopAudio();
     const u = new SpeechSynthesisUtterance(text);
     u.lang = 'ja-JP';
-    u.rate = slowAudio ? 0.6 : 0.85;
+    u.rate = typeof rate === 'number' ? rate : (slowAudio ? 0.6 : 0.85);
     speechSynthesis.speak(u);
     flash(btn, 500);
     return true;
@@ -82,12 +82,12 @@
     const n = document.getElementById('audio-warn');
     if (n) n.hidden = false;
   }
-  function playFile(url, btn, seq) {
+  function playFile(url, btn, seq, rate) {
     return new Promise((res) => {
       if (seq !== playSeq) return res('abort');
       try { audioEl.pause(); } catch {}
       audioEl.src = url;
-      audioEl.playbackRate = slowAudio ? 0.75 : 1;
+      audioEl.playbackRate = typeof rate === 'number' ? rate : (slowAudio ? 0.75 : 1);
       audioEl.preservesPitch = true;
       audioEl.webkitPreservesPitch = true;
       activeAudio = audioEl;
@@ -102,11 +102,14 @@
       });
     });
   }
-  async function playDirs(text, btn) {
+  async function playDirs(text, btn, opts) {
     stopAudio();
     const seq = playSeq;
-    for (const dir of voiceDirs(true)) {
-      const status = await playFile(dir + encodeURIComponent(text) + '.mp3', btn, seq);
+    const dirs = opts?.voice
+      ? (opts.voice === 'm' ? ['audio/ja-m/', 'audio/ja/'] : ['audio/ja/', 'audio/ja-m/'])
+      : voiceDirs(true);
+    for (const dir of dirs) {
+      const status = await playFile(dir + encodeURIComponent(text) + '.mp3', btn, seq, opts?.rate);
       if (status === 'ok' || status === 'abort' || status === 'blocked') return status;
     }
     return 'fail';
@@ -119,10 +122,10 @@
     }
     if (!speakFallback(key, btn)) warnAudio();
   }
-  async function playWord(text, btn) {
-    const status = await playDirs(text, btn);
+  async function playWord(text, btn, opts) {
+    const status = await playDirs(text, btn, opts);
     if (status !== 'fail') return;
-    if (!speakText(text, btn)) warnAudio();
+    if (!speakText(text, btn, opts?.rate)) warnAudio();
   }
   window.GuideAudio = { playWord, speakText };
 
@@ -472,7 +475,37 @@
     if (svg) animateStrokes(svg);
   });
 
-  /* ---- tracing canvas: draw over a faint KanjiVG stroke template ---- */
+  /* ---- tracing canvas: draw over a faint KanjiVG template or from memory,
+          with live stroke direction & count coaching ---- */
+  function parseRefStroke(d) {
+    const m = d.match(/^M\s*(-?[\d.]+)[,\s]+(-?[\d.]+)/i);
+    if (!m) return null;
+    const x0 = +m[1], y0 = +m[2];
+    let x = x0, y = y0;
+    const segs = d.slice(m[0].length).split(/c/i).slice(1);
+    for (const seg of segs) {
+      const nums = seg.match(/-?[\d.]+/g);
+      if (!nums) continue;
+      for (let k = 0; k + 5 < nums.length; k += 6) {
+        x += +nums[k + 4];
+        y += +nums[k + 5];
+      }
+    }
+    return { x0, y0, x1: x, y1: y, dx: x - x0, dy: y - y0, len: Math.hypot(x - x0, y - y0) };
+  }
+
+  function strokeDirHint(dx, dy) {
+    const deg = (Math.atan2(dy, dx) * 180) / Math.PI;
+    if (deg >= -22.5 && deg < 22.5) return 'left to right';
+    if (deg >= 22.5 && deg < 67.5) return 'down and right';
+    if (deg >= 67.5 && deg < 112.5) return 'top to bottom';
+    if (deg >= 112.5 && deg < 157.5) return 'down and left (top-right to bottom-left)';
+    if (deg >= 157.5 || deg < -157.5) return 'right to left';
+    if (deg >= -157.5 && deg < -112.5) return 'up and left';
+    if (deg >= -112.5 && deg < -67.5) return 'bottom to top';
+    return 'up and right (bottom-left to top-right)';
+  }
+
   const Trace = {
     activeRepaint: null,
     themeBound: false,
@@ -481,23 +514,79 @@
       if (!host) return;
       host.innerHTML = `<div class="tracebox">
         <canvas id="trace-cv" width="240" height="240" role="img" aria-label="Tracing pad for ${glyph}"></canvas>
+        <p class="trace-fb" id="trace-fb" role="status" aria-live="polite"></p>
         <div class="tracebtns">
-          <button type="button" id="trace-clear">clear</button>
-          <button type="button" id="trace-close">done</button>
+          <button type="button" id="trace-mem" aria-pressed="false">From memory</button>
+          <button type="button" id="trace-undo">Undo</button>
+          <button type="button" id="trace-clear">Clear</button>
+          <button type="button" id="trace-close">Done</button>
         </div></div>`;
       const cv = document.getElementById('trace-cv');
+      const fb = document.getElementById('trace-fb');
+      const memBtn = document.getElementById('trace-mem');
       const ctx = cv.getContext('2d');
       const SIZE = 240;
+      const PAD = 22;
+      const SC = (SIZE - PAD * 2) / 109;
       const dpr = Math.min(window.devicePixelRatio || 1, 3);
       cv.width = SIZE * dpr;
       cv.height = SIZE * dpr;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
+      const paths = (typeof STROKES !== 'undefined' && STROKES[glyph]) || null;
+      const refStrokes = paths ? paths.map(parseRefStroke).filter(Boolean) : [];
+      const isDirTrap = /[シツソン]/.test(glyph);
+
       const userStrokes = [];
+      const strokeEval = [];
       let activeStroke = null;
       let drawing = false;
+      let fromMemory = false;
 
       const cssVar = (name, fallback = '') => getComputedStyle(document.body).getPropertyValue(name).trim() || fallback;
+
+      const setFeedback = (cls, msg) => {
+        if (!fb) return;
+        fb.className = 'trace-fb' + (cls ? ' ' + cls : '');
+        fb.textContent = msg;
+      };
+
+      const scoreStroke = (i, pts) => {
+        if (!refStrokes.length) return { cls: '', msg: '' };
+        const total = refStrokes.length;
+        if (i >= total) {
+          return {
+            cls: 'warn',
+            msg: `↻ ${glyph} has ${total} ${total === 1 ? 'stroke' : 'strokes'} — tap Undo or Clear to retry.`,
+          };
+        }
+        const ref = refStrokes[i];
+        const p0 = pts[0], p1 = pts[pts.length - 1];
+        const ux0 = (p0[0] - PAD) / SC, uy0 = (p0[1] - PAD) / SC;
+        const ux1 = (p1[0] - PAD) / SC, uy1 = (p1[1] - PAD) / SC;
+        const udx = ux1 - ux0, udy = uy1 - uy0;
+        const ulen = Math.hypot(udx, udy);
+        const startDist = Math.hypot(ux0 - ref.x0, uy0 - ref.y0);
+        const cos = (ulen > 1 && ref.len > 1)
+          ? (udx * ref.dx + udy * ref.dy) / (ulen * ref.len)
+          : 1;
+        const hint = strokeDirHint(ref.dx, ref.dy);
+
+        if (ref.len > 15 && ulen > 8 && cos < -0.25) {
+          return { cls: 'warn', msg: `↻ Stroke ${i + 1}: wrong direction — try sweeping ${hint}!` };
+        }
+        if (isDirTrap && ref.len > 30 && ulen > 8 && cos < 0.25) {
+          return { cls: 'warn', msg: `↻ Stroke ${i + 1}: wrong direction — try sweeping ${hint}!` };
+        }
+        if (ref.len > 15 && ulen > 8 && startDist > 48 && cos < 0.35) {
+          return { cls: 'warn', msg: `↻ Stroke ${i + 1}: start near #${i + 1} and move ${hint}.` };
+        }
+        const prevAllOk = strokeEval.slice(0, i).every((r) => r && r.cls === 'ok');
+        if (i + 1 === total && prevAllOk) {
+          return { cls: 'ok', msg: `✓ Complete! ${total}/${total} strokes ✓` };
+        }
+        return { cls: 'ok', msg: `✓ Stroke ${i + 1}/${total} ✓` };
+      };
 
       const drawUserStrokes = () => {
         ctx.save();
@@ -536,28 +625,27 @@
         ctx.stroke();
         ctx.restore();
 
-        /* faint guide rendered directly from STROKES so handwritten shapes match */
-        const paths = typeof STROKES !== 'undefined' && STROKES[glyph];
-        ctx.save();
-        ctx.globalAlpha = 0.22;
-        if (paths && typeof Path2D !== 'undefined') {
-          const pad = 22;
-          const sc = (SIZE - pad * 2) / 109;
-          ctx.translate(pad, pad);
-          ctx.scale(sc, sc);
-          ctx.strokeStyle = cssVar('--ink', '#1B221E');
-          ctx.lineWidth = 6.5;
-          ctx.lineCap = 'round';
-          ctx.lineJoin = 'round';
-          for (const d of paths) ctx.stroke(new Path2D(d));
-        } else {
-          ctx.fillStyle = cssVar('--ink', '#1B221E');
-          ctx.font = `190px ${cssVar('--kana', 'sans-serif')}`;
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillText(glyph, SIZE / 2, SIZE / 2 + 12);
+        /* faint guide rendered directly from STROKES unless From memory is active */
+        if (!fromMemory) {
+          ctx.save();
+          ctx.globalAlpha = 0.22;
+          if (paths && typeof Path2D !== 'undefined') {
+            ctx.translate(PAD, PAD);
+            ctx.scale(SC, SC);
+            ctx.strokeStyle = cssVar('--ink', '#1B221E');
+            ctx.lineWidth = 6.5;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            for (const d of paths) ctx.stroke(new Path2D(d));
+          } else {
+            ctx.fillStyle = cssVar('--ink', '#1B221E');
+            ctx.font = `190px ${cssVar('--kana', 'sans-serif')}`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(glyph, SIZE / 2, SIZE / 2 + 12);
+          }
+          ctx.restore();
         }
-        ctx.restore();
         drawUserStrokes();
       };
 
@@ -568,6 +656,9 @@
       }
 
       paint();
+      if (refStrokes.length) {
+        setFeedback('', `0/${refStrokes.length} ${refStrokes.length === 1 ? 'stroke' : 'strokes'} — draw stroke 1`);
+      }
 
       const pos = (e) => {
         const r = cv.getBoundingClientRect();
@@ -600,14 +691,48 @@
         ctx.lineTo(pt[0], pt[1]);
         ctx.stroke();
       });
-      const finishStroke = () => { drawing = false; activeStroke = null; };
+      const finishStroke = () => {
+        if (!drawing || !activeStroke) return;
+        const idx = userStrokes.length - 1;
+        const pts = activeStroke;
+        drawing = false;
+        activeStroke = null;
+        const res = scoreStroke(idx, pts);
+        strokeEval[idx] = res;
+        setFeedback(res.cls, res.msg);
+      };
       cv.addEventListener('pointerup', finishStroke);
       cv.addEventListener('pointercancel', finishStroke);
       cv.style.touchAction = 'none';
 
+      memBtn.onclick = () => {
+        fromMemory = !fromMemory;
+        memBtn.setAttribute('aria-pressed', String(fromMemory));
+        paint();
+      };
+      document.getElementById('trace-undo').onclick = () => {
+        if (!userStrokes.length) return;
+        userStrokes.pop();
+        strokeEval.pop();
+        paint();
+        if (strokeEval.length) {
+          const prev = strokeEval[strokeEval.length - 1];
+          setFeedback(prev.cls, prev.msg);
+        } else if (refStrokes.length) {
+          setFeedback('', `0/${refStrokes.length} ${refStrokes.length === 1 ? 'stroke' : 'strokes'} — draw stroke 1`);
+        } else {
+          setFeedback('', '');
+        }
+      };
       document.getElementById('trace-clear').onclick = () => {
         userStrokes.length = 0;
+        strokeEval.length = 0;
         paint();
+        if (refStrokes.length) {
+          setFeedback('', `0/${refStrokes.length} ${refStrokes.length === 1 ? 'stroke' : 'strokes'} — draw stroke 1`);
+        } else {
+          setFeedback('', '');
+        }
       };
       document.getElementById('trace-close').onclick = () => {
         this.activeRepaint = null;
@@ -734,38 +859,53 @@
     });
   }
 
-  /* ---- minimal-pair listening drill: length is the only difference ---- */
+  /* ---- HVPT listening drills (#pron): minimal pairs + active pitch accent ---- */
+  let activePronDrill = 'pairs';
+  const voiceName = (v) => (v === 'm' ? 'Keita' : 'Nanami');
+  const rateTag = (r) => `${Number(r).toFixed(r === 1 ? 1 : r % 0.1 === 0 ? 1 : 2)}×`;
+
+  /* ---- minimal-pair listening drill: length is the only difference (HVPT) ---- */
   /* PAIRS (the word list) lives in js/guide-words.js so tools/gen_texts.js
      picks the words up for audio generation. */
+  const PAIR_RATES = [0.8, 1.0, 1.2];
   const Pairs = {
-    pair: null, answer: null, lastPair: null, lastAnswer: null, right: 0, seen: 0, timer: 0,
+    pair: null, answer: null, lastPair: null, lastAnswer: null,
+    voice: 'f', rate: 1.0, right: 0, seen: 0, timer: 0,
     els: {
       choices: document.getElementById('pair-choices'),
       verdict: document.getElementById('pair-verdict'),
       play: document.getElementById('pair-play'),
       score: document.getElementById('pair-score'),
+      vary: document.getElementById('pair-vary'),
     },
     stop() { clearTimeout(this.timer); this.timer = 0; },
     next() {
+      activePronDrill = 'pairs';
+      PitchDrill.stop();
       this.stop();
       const pool = PAIRS.length > 1 ? PAIRS.filter((p) => p !== this.lastPair) : PAIRS;
       this.pair = pool[Math.floor(Math.random() * pool.length)];
       this.answer = this.pair[Math.floor(Math.random() * 2)];
       this.lastPair = this.pair;
       this.lastAnswer = this.answer;
+      this.voice = Math.random() < 0.5 ? 'f' : 'm';
+      this.rate = this.els.vary?.checked
+        ? PAIR_RATES[Math.floor(Math.random() * PAIR_RATES.length)]
+        : (slowAudio ? 0.75 : 1.0);
       this.els.choices.innerHTML = this.pair.map((w, i) =>
         `<button type="button" data-pair="${i}"><b lang="ja">${w[0]}</b> ${w[1]} <em>${w[2]}</em></button>`).join('');
       this.els.verdict.textContent = '';
       this.els.play.textContent = '▶ replay';
-      playWord(this.answer[0], this.els.play);
+      playWord(this.answer[0], this.els.play, { voice: this.voice, rate: this.rate });
     },
     guess(i) {
+      activePronDrill = 'pairs';
       if (!this.pair) {
-        /* after answering, tapping either word plays it so learners can compare */
+        /* after answering, tapping either word plays it in the same voice/speed to compare */
         if (this.lastPair && this.lastPair[i]) {
           this.stop();
           const btn = this.els.choices.querySelector(`[data-pair="${i}"]`);
-          playWord(this.lastPair[i][0], btn);
+          playWord(this.lastPair[i][0], btn, { voice: this.voice, rate: this.rate });
         }
         return;
       }
@@ -776,35 +916,210 @@
       const btns = this.els.choices.querySelectorAll('[data-pair]');
       if (btns[ansIdx]) btns[ansIdx].classList.add('is-right');
       if (!ok && btns[i]) btns[i].classList.add('is-wrong');
+      const meta = `<span class="pair-meta">${voiceName(this.voice)} · ${rateTag(this.rate)}</span>`;
       this.els.verdict.innerHTML = ok
-        ? `<span class="ok"><span lang="ja">正解</span> — it was <b lang="ja">${this.answer[0]}</b> (${this.answer[1]})</span>`
-        : `<span class="no">It was <b lang="ja">${this.answer[0]}</b> (${this.answer[1]}) — tap either word to compare</span>`;
+        ? `<span class="ok"><span lang="ja">正解</span> — it was <b lang="ja">${this.answer[0]}</b> (${this.answer[1]})</span>${meta}`
+        : `<span class="no">It was <b lang="ja">${this.answer[0]}</b> (${this.answer[1]}) — tap either word to compare</span>${meta}`;
       this.els.score.textContent = `${this.right} / ${this.seen}`;
       this.els.play.textContent = '▶ next pair';
       this.pair = null;
       this.stop();
-      this.timer = setTimeout(() => this.next(), ok ? 1400 : 3200);
+      this.timer = setTimeout(() => this.next(), ok ? 1500 : 3400);
     },
     replay() {
+      activePronDrill = 'pairs';
       const target = this.pair ? this.answer : this.lastAnswer;
-      if (target) playWord(target[0], this.els.play);
+      if (target) playWord(target[0], this.els.play, { voice: this.voice, rate: this.rate });
       else this.next();
     },
   };
+
+  /* ---- active pitch accent ear-trainer (HVPT, Shport 2015/2016) ---- */
+  /* Every word is verified against both PITCH (js/pitch-data.js) and tools/texts.json,
+     with unambiguous single-pattern Tokyo accent (10 Head-high, 10 Mid/Tail-high, 10 Flat). */
+  const PITCH_CURATED = [
+    /* Head-high (1) — atamadaka: H↓L L… */
+    ['p:きょう', 'きょう', 'kyou', 'today'],
+    ['k:駅', 'えき', 'eki', 'station'],
+    ['k:出口', 'でぐち', 'deguchi', 'exit'],
+    ['p:ビール', 'ビール', 'biiru', 'beer'],
+    ['p:ホテル', 'ホテル', 'hoteru', 'hotel'],
+    ['p:タクシー', 'タクシー', 'takushii', 'taxi'],
+    ['p:トイレ', 'トイレ', 'toire', 'restroom'],
+    ['p:スーパー', 'スーパー', 'suupaa', 'supermarket'],
+    ['p:どうぞ', 'どうぞ', 'douzo', 'please / go ahead'],
+    ['p:カード', 'カード', 'kaado', 'card'],
+    /* Mid / Tail-high (2+) — nakadaka (internal drop): L H↓L… */
+    ['p:たかい', 'たかい', 'takai', 'expensive / tall'],
+    ['p:やすい', 'やすい', 'yasui', 'cheap'],
+    ['p:すごい', 'すごい', 'sugoi', 'amazing'],
+    ['p:はやい', 'はやい', 'hayai', 'fast / early'],
+    ['p:ふるい', 'ふるい', 'furui', 'old'],
+    ['p:コーヒー', 'コーヒー', 'koohii', 'coffee'],
+    ['p:おおきい', 'おおきい', 'ookii', 'big'],
+    ['p:ちいさい', 'ちいさい', 'chiisai', 'small'],
+    ['p:かわいい', 'かわいい', 'kawaii', 'cute'],
+    ['p:たべます', 'たべます', 'tabemasu', 'eat'],
+    /* Flat / Heiban (0) — unaccented: L H H… (no drop) */
+    ['k:水', 'みず', 'mizu', 'water'],
+    ['p:みぎ', 'みぎ', 'migi', 'right'],
+    ['p:ひだり', 'ひだり', 'hidari', 'left'],
+    ['p:おはよう', 'おはよう', 'ohayou', 'good morning'],
+    ['p:コンビニ', 'コンビニ', 'konbini', 'convenience store'],
+    ['p:パソコン', 'パソコン', 'pasokon', 'PC / laptop'],
+    ['p:スマホ', 'スマホ', 'sumaho', 'smartphone'],
+    ['p:かんたん', 'かんたん', 'kantan', 'easy'],
+    ['k:入口', 'いりぐち', 'iriguchi', 'entrance'],
+    ['k:銀行', 'ぎんこう', 'ginkou', 'bank'],
+  ];
+  const PITCH_RATES = [0.85, 1.0, 1.15];
+  const PITCH_LABELS = {
+    head: 'Head-high (1)',
+    mid: 'Mid / Tail-high (2+)',
+    flat: 'Flat / Heiban (0)',
+  };
+
+  function splitMorae(kana) {
+    const out = [];
+    for (const ch of kana) {
+      if (/[ゃゅょャュョぁぃぅぇぉァィゥェォ]/.test(ch) && out.length) out[out.length - 1] += ch;
+      else out.push(ch);
+    }
+    return out;
+  }
+
+  function renderPitchContour(item) {
+    const ms = splitMorae(item.kana);
+    const acc = item.acc;
+    const boxes = ms.map((m, idx) => {
+      const pos = idx + 1;
+      const hi = acc === 0 ? pos > 1 : (acc === 1 ? pos === 1 : (pos > 1 && pos <= acc));
+      const drop = acc > 0 && pos === acc;
+      const rise = acc !== 1 && pos === 2;
+      return `<span class="pmora ${hi ? 'is-h' : 'is-l'}${drop ? ' is-drop' : ''}${rise ? ' is-rise' : ''}">` +
+        `<span class="pmora-ch" lang="ja">${m}${drop ? '<i class="pmora-down" aria-hidden="true">↓</i>' : ''}</span>` +
+        `<span class="pmora-hl">${hi ? 'H' : 'L'}</span></span>`;
+    });
+    /* show ghost particle (が) so flat vs tail-drop is unmistakably clear */
+    const partHi = acc === 0;
+    boxes.push(`<span class="pmora is-part ${partHi ? 'is-h' : 'is-l'}">` +
+      `<span class="pmora-ch" lang="ja">(が)</span><span class="pmora-hl">${partHi ? 'H' : 'L'}</span></span>`);
+    return `<div class="pitch-morae" aria-label="Pitch contour for ${item.kana}: ${PITCH_LABELS[item.cat]}">${boxes.join('')}</div>` +
+      `<div class="pitch-word"><b lang="ja">${item.kana}</b> <span>${item.rom}</span> — <em>${item.mean}</em></div>`;
+  }
+
+  const PITCH_POOL = PITCH_CURATED
+    .filter(([id]) => typeof PITCH !== 'undefined' && Array.isArray(PITCH[id]) && PITCH[id].length)
+    .map(([id, kana, rom, mean]) => {
+      const acc = PITCH[id][0];
+      const cat = acc === 0 ? 'flat' : acc === 1 ? 'head' : 'mid';
+      return { id, kana, rom, mean, acc, cat };
+    });
+
+  const PitchDrill = {
+    item: null, lastItem: null, voice: 'f', rate: 1.0, right: 0, seen: 0, timer: 0,
+    els: {
+      choices: document.getElementById('pitch-choices'),
+      contour: document.getElementById('pitch-contour'),
+      verdict: document.getElementById('pitch-verdict'),
+      play: document.getElementById('pitch-play'),
+      score: document.getElementById('pitch-score'),
+    },
+    stop() { clearTimeout(this.timer); this.timer = 0; },
+    clearMarks() {
+      this.els.choices?.querySelectorAll('[data-pitch]').forEach((b) =>
+        b.classList.remove('is-right', 'is-wrong'));
+    },
+    next() {
+      if (!PITCH_POOL.length) return;
+      activePronDrill = 'pitch';
+      Pairs.stop();
+      this.stop();
+      const pool = PITCH_POOL.length > 1 ? PITCH_POOL.filter((x) => x !== this.lastItem) : PITCH_POOL;
+      this.item = pool[Math.floor(Math.random() * pool.length)];
+      this.lastItem = this.item;
+      this.voice = Math.random() < 0.5 ? 'f' : 'm';
+      this.rate = PITCH_RATES[Math.floor(Math.random() * PITCH_RATES.length)];
+      this.clearMarks();
+      if (this.els.contour) this.els.contour.innerHTML = '';
+      if (this.els.verdict) this.els.verdict.textContent = '';
+      if (this.els.play) this.els.play.textContent = '▶ replay';
+      playWord(this.item.kana, this.els.play, { voice: this.voice, rate: this.rate });
+    },
+    guess(cat) {
+      activePronDrill = 'pitch';
+      if (!this.item) {
+        if (this.lastItem) this.replay();
+        else this.next();
+        return;
+      }
+      const cur = this.item;
+      const ok = cur.cat === cat;
+      this.seen++;
+      if (ok) this.right++;
+      this.clearMarks();
+      const rightBtn = this.els.choices?.querySelector(`[data-pitch="${cur.cat}"]`);
+      const pickedBtn = this.els.choices?.querySelector(`[data-pitch="${cat}"]`);
+      if (rightBtn) rightBtn.classList.add('is-right');
+      if (!ok && pickedBtn) pickedBtn.classList.add('is-wrong');
+      if (this.els.contour) this.els.contour.innerHTML = renderPitchContour(cur);
+      const meta = `<span class="pair-meta">${voiceName(this.voice)} · ${rateTag(this.rate)}</span>`;
+      const accDesc = cur.acc === 0 ? 'flat [0]' : `drops after mora ${cur.acc} [${cur.acc}]`;
+      if (this.els.verdict) {
+        this.els.verdict.innerHTML = ok
+          ? `<span class="ok"><span lang="ja">正解</span> — ${PITCH_LABELS[cur.cat]} (${accDesc})</span>${meta}`
+          : `<span class="no">It's ${PITCH_LABELS[cur.cat]} (${accDesc})</span>${meta}`;
+      }
+      if (this.els.score) this.els.score.textContent = `${this.right} / ${this.seen}`;
+      if (this.els.play) this.els.play.textContent = '▶ next word';
+      this.item = null;
+      this.stop();
+      this.timer = setTimeout(() => this.next(), ok ? 2000 : 3800);
+    },
+    replay() {
+      activePronDrill = 'pitch';
+      const target = this.item || this.lastItem;
+      if (target) playWord(target.kana, this.els.play, { voice: this.voice, rate: this.rate });
+      else this.next();
+    },
+  };
+
   if (Pairs.els.play) {
     Pairs.els.play.addEventListener('click', () => {
-      if (Pairs.pair) playWord(Pairs.answer[0], Pairs.els.play);
+      if (Pairs.pair) Pairs.replay();
       else Pairs.next();
     });
     Pairs.els.choices.addEventListener('click', (e) => {
       const b = e.target.closest('[data-pair]');
       if (b) Pairs.guess(+b.dataset.pair);
     });
+  }
+  if (PitchDrill.els.play) {
+    PitchDrill.els.play.addEventListener('click', () => {
+      if (PitchDrill.item) PitchDrill.replay();
+      else PitchDrill.next();
+    });
+    PitchDrill.els.choices.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-pitch]');
+      if (b) PitchDrill.guess(b.dataset.pitch);
+    });
+  }
+  if (Pairs.els.play || PitchDrill.els.play) {
     document.addEventListener('keydown', (e) => {
       if (panel !== 'pron' || detailModal?.open) return;
       if (e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
+      const inPitch = !!e.target.closest?.('#pitch-drill');
+      const inPair = !!e.target.closest?.('#pair-drill');
+      const usePitch = inPitch || (!inPair && activePronDrill === 'pitch');
+      if (usePitch && (PitchDrill.item || PitchDrill.lastItem)) {
+        if (e.key === '1') { e.preventDefault(); PitchDrill.guess('head'); return; }
+        if (e.key === '2') { e.preventDefault(); PitchDrill.guess('mid'); return; }
+        if (e.key === '3') { e.preventDefault(); PitchDrill.guess('flat'); return; }
+        if (e.key === 'r' || e.key === 'R') { e.preventDefault(); PitchDrill.replay(); return; }
+      }
       if (e.key === '1' && (Pairs.pair || Pairs.lastPair)) { e.preventDefault(); Pairs.guess(0); }
       else if (e.key === '2' && (Pairs.pair || Pairs.lastPair)) { e.preventDefault(); Pairs.guess(1); }
+      else if (e.key === '3' && (PitchDrill.item || PitchDrill.lastItem)) { e.preventDefault(); PitchDrill.guess('flat'); }
       else if (e.key === 'r' || e.key === 'R') { e.preventDefault(); Pairs.replay(); }
     });
   }
@@ -829,7 +1144,7 @@
     if (!PANELS.includes(id)) return;
     if (detailModal?.open) detailModal.close();
     stopAudio();
-    if (panel === 'pron' && id !== 'pron') Pairs.stop();
+    if (panel === 'pron' && id !== 'pron') { Pairs.stop(); PitchDrill.stop(); }
     if (panel === 'grammar' && id !== 'grammar' && typeof Conj !== 'undefined') Conj.stop();
     panel = id;
     store.setRaw(KEYS.guidePanel, id);

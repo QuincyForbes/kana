@@ -3,7 +3,8 @@
 //   node tools/test-trainer.mjs
 import { loadApp, fakeStorage, checker } from './load-app.mjs';
 
-const { CONFIG, FSRS, levelOf, numToRomaji, numNorm, nextRecord, practiceRecord, cleanProg, cleanDays, cleanNotes, migrateIds, streakOf, ymd,
+const { CONFIG, FSRS, levelOf, numToRomaji, numNorm, nextRecord, practiceRecord, cleanProg, cleanDays, cleanNotes,
+        mergeProg, mergeDays, mergeNotes, cleanSuspend, cleanBury, migrateIds, streakOf, ymd,
         customIds, cleanDecks, kanaToRomaji, LEGACY_IDS, pitchPattern, pitchLabel, Decks, Custom } = loadApp();
 const { is, done } = checker();
 
@@ -236,6 +237,104 @@ is([pitchLabel(0), pitchLabel(1), pitchLabel(3), pitchLabel(3, 3)],
     ],
   };
   is(Custom.parse(Custom.toCSV(orig)), orig.cards, 'Custom.toCSV -> Custom.parse round-trips commas and quotes');
+}
+
+/* desired retention ordering: 0.85 -> longer interval than 0.90 -> longer than 0.95 */
+{
+  const r85 = nextRecord(null, 3, T, false, 0.85);
+  const r90 = nextRecord(null, 3, T, false, 0.90);
+  const r95 = nextRecord(null, 3, T, false, 0.95);
+  is(r85.iv > r90.iv && r90.iv > r95.iv, true, 'initial nextRecord interval orders retention 0.85 > 0.90 > 0.95');
+  const due = r90.d;
+  const n85 = nextRecord(r90, 3, due, false, 0.85);
+  const n90 = nextRecord(r90, 3, due, false, 0.90);
+  const n95 = nextRecord(r90, 3, due, false, 0.95);
+  is(n85.iv > n90.iv && n90.iv > n95.iv, true, 'review nextRecord interval orders retention 0.85 > 0.90 > 0.95');
+}
+
+/* cleanProg preserves valid rt/rtc and clamps or drops out-of-range values; cleanSuspend / cleanBury */
+{
+  const cleaned = cleanProg({
+    valid: { b: 2, d: T, s: 3, l: 0, rt: 1850, rtc: 4 },
+    low: { b: 2, d: T, s: 1, l: 0, rt: 40, rtc: 1 },
+    high: { b: 2, d: T, s: 1, l: 0, rt: 999999, rtc: 500000 },
+    bad: { b: 2, d: T, s: 1, l: 0, rt: -10, rtc: 0 },
+    zero: { b: 2, d: T, s: 1, l: 0, rt: 0, rtc: -3 },
+    str: { b: 2, d: T, s: 1, l: 0, rt: 'fast', rtc: 'many' },
+  });
+  is([cleaned.valid.rt, cleaned.valid.rtc], [1850, 4], 'cleanProg preserves valid rt and rtc');
+  is([cleaned.low.rt, cleaned.high.rt, cleaned.high.rtc], [100, 60000, 100000], 'cleanProg clamps out-of-range positive rt/rtc');
+  is(['rt' in cleaned.bad, 'rtc' in cleaned.bad, 'rt' in cleaned.zero, 'rtc' in cleaned.zero, 'rt' in cleaned.str, 'rtc' in cleaned.str],
+     [false, false, false, false, false, false], 'cleanProg drops non-positive or non-numeric rt/rtc');
+  is(cleanSuspend([' hg-あ ', 'hg-あ', '', 7, 'kt-ア']), ['hg-あ', 'kt-ア'], 'cleanSuspend trims, deduplicates, and drops non-strings');
+  is(cleanBury({ day: '2026-12-23', ids: [' hg-あ ', 'hg-あ', 9] }), { day: '2026-12-23', ids: ['hg-あ'] }, 'cleanBury keeps valid day and cleaned ids');
+  is(cleanBury({ day: 'bad-day', ids: ['hg-あ'] }), { day: '', ids: [] }, 'cleanBury rejects invalid day format');
+}
+
+/* multi-device backup merge helpers: mergeProg, mergeDays, mergeNotes */
+{
+  const base = {
+    onlyA: { b: 2, d: T, s: 2, l: 0, st: 4, df: 5, lr: T - 2 * DAYMS },
+    newerB: { b: 1, d: T, s: 2, l: 0, st: 2, df: 5, lr: T - 2 * DAYMS },
+    newerA: { b: 3, d: T, s: 5, l: 0, st: 12, df: 4, lr: T },
+    tieB: { b: 2, d: T, s: 3, l: 0, st: 4, df: 5, lr: T },
+    tieA: { b: 2, d: T, s: 6, l: 0, st: 6, df: 5, lr: T },
+  };
+  const incoming = {
+    onlyB: { b: 1, d: T, s: 1, l: 0, st: 1, df: 5, lr: T },
+    newerB: { b: 3, d: T + DAYMS, s: 4, l: 0, st: 10, df: 4, lr: T },
+    newerA: { b: 1, d: T, s: 2, l: 1, st: 1, df: 6, lr: T - DAYMS },
+    tieB: { b: 3, d: T, s: 5, l: 0, st: 9, df: 4, lr: T },
+    tieA: { b: 1, d: T, s: 4, l: 1, st: 2, df: 6, lr: T },
+  };
+  const merged = mergeProg(base, incoming);
+  is(Object.getPrototypeOf(merged), null, 'mergeProg returns a null-prototype map');
+  is(Object.keys(merged).sort(), ['newerA', 'newerB', 'onlyA', 'onlyB', 'tieA', 'tieB'], 'mergeProg keeps union of cards');
+  is([merged.newerB.b, merged.newerA.b], [3, 3], 'mergeProg keeps the record with newer lr');
+  is([merged.tieB.s, merged.tieA.s], [5, 6], 'mergeProg breaks lr ties by higher seen count s');
+
+  const days = mergeDays({ '2026-12-20': 10, '2026-12-21': 4, bad: 99 }, { '2026-12-21': 12, '2026-12-22': 7, '2026-12-23': 0 });
+  is(days, { '2026-12-20': 10, '2026-12-21': 12, '2026-12-22': 7 }, 'mergeDays takes Math.max per valid date');
+
+  const notes = mergeNotes(
+    { 'hg-あ': 'apple', 'hg-い': 'two eels', empty: '   ' },
+    { 'hg-い': 'eels updated', 'hg-う': 'ooh', empty2: '' },
+  );
+  is(Object.getPrototypeOf(notes), null, 'mergeNotes returns a null-prototype map');
+  is(notes, { 'hg-あ': 'apple', 'hg-い': 'eels updated', 'hg-う': 'ooh' }, 'mergeNotes merges non-empty notes');
+}
+
+/* Obsidian Spaced Repetition :: / ::: Markdown import & export round-trip */
+{
+  const md = [
+    '# JLPT N5 Vocab',
+    '---',
+    '#flashcards/jp/vocab/n5',
+    '<!-- review later -->',
+    '食べる::たべる — to eat #verb #n5',
+    '水 #noun ::: みず — water #vocab/nature',
+    'ありがとう::thanks #polite',
+    '駅::えき (station) #travel',
+  ].join('\n');
+  const parsed = Custom.parse(md);
+  is(parsed, [
+    { f: '食べる', r: 'たべる', m: 'to eat' },
+    { f: '水', r: 'みず', m: 'water' },
+    { f: 'ありがとう', r: 'arigatou', m: 'thanks' },
+    { f: '駅', r: 'えき', m: 'station' },
+  ], 'Custom.parse handles Obsidian :: and ::: cards, skipping headings/rules/tags');
+
+  const deck = {
+    name: 'My N5 Deck',
+    cards: [
+      { f: '日本', r: 'にほん', m: 'Japan' },
+      { f: '水', r: 'みず', m: 'water' },
+      { f: '走る', r: '', m: 'to run' },
+    ],
+  };
+  const exported = Custom.toObsidian(deck);
+  is(exported.startsWith('#flashcards/jp/custom/my-n5-deck\n\n'), true, 'Custom.toObsidian emits #flashcards/jp/custom/<slug> header');
+  is(Custom.parse(exported), deck.cards, 'Custom.toObsidian -> Custom.parse round-trips cleanly');
 }
 
 done();

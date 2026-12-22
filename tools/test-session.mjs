@@ -391,4 +391,131 @@ const cur = (S) => S.state.current && S.state.current.id;
   is([Confuse.related('シ'), Confuse.pairs()], [['ツ'], [{ a: 'シ', b: 'ツ', n: 4 }]], 'Confuse.reload reads external storage changes');
 }
 
+/* ---- bury hides a card for today from buildQueue and stats ---- */
+{
+  const seed = {
+    [KEYS.progress]: {
+      'hg-あ': { b: 2, iv: 3, d: past, s: 2, l: 0, st: 4, df: 5, lr: past },
+      'hg-い': { b: 2, iv: 3, d: past, s: 2, l: 0, st: 4, df: 5, lr: past },
+    },
+  };
+  const { QuizSession: S } = app({ deck: 'Hiragana', newn: 0 }, seed);
+  is(S.stats().due, 2, 'two due cards before burying');
+  S.resume();
+  const buriedId = cur(S);
+  is(S.bury(), true, 'bury hides the current card for today');
+  is([S.isBuried(buriedId), S.stats().due], [true, 1], 'buried card disappears from stats().due');
+  S.buildQueue();
+  is(S.state.queue.some((c) => c.id === buriedId), false, 'buried card is omitted from buildQueue()');
+}
+
+/* ---- suspend / unsuspend / suspended ---- */
+{
+  const { QuizSession: S } = app({ deck: 'Hiragana', newn: 3 });
+  const beforeUnseen = S.stats().unseen;
+  S.resume();
+  is(cur(S), 'hg-あ', 'starts on hg-あ');
+  is(S.suspend(), true, 'suspend hides current card and advances');
+  is([S.isSuspended('hg-あ'), S.suspended().map((c) => c.id), S.stats().unseen],
+     [true, ['hg-あ'], beforeUnseen - 1], 'suspended card is listed in suspended() and excluded from stats');
+  S.buildQueue();
+  is(S.state.queue.some((c) => c.id === 'hg-あ'), false, 'suspended card is omitted from buildQueue()');
+  is(S.unsuspend('hg-あ'), true, 'unsuspend restores suspended card');
+  is([S.isSuspended('hg-あ'), S.suspended(), S.stats().unseen],
+     [false, [], beforeUnseen], 'unsuspended card returns to stats and suspended() is empty');
+  S.buildQueue();
+  is(S.state.queue.some((c) => c.id === 'hg-あ'), true, 'unsuspended card returns to buildQueue()');
+}
+
+/* ---- sibBury buries the opposite-script twin and undo() reverses it ---- */
+{
+  const seed = {
+    [KEYS.progress]: {
+      'hg-あ': { b: 2, iv: 3, d: past, s: 2, l: 0, st: 4, df: 5, lr: past },
+      'kt-ア': { b: 2, iv: 3, d: past, s: 2, l: 0, st: 4, df: 5, lr: past },
+    },
+  };
+  const { QuizSession: S, CARDS } = app({ deck: 'All characters', newn: 0, sibBury: true, learn: false }, seed);
+  S.state.queue = [CARDS.find((c) => c.id === 'hg-あ'), CARDS.find((c) => c.id === 'kt-ア')];
+  S.next();
+  is(cur(S), 'hg-あ', 'sibling test starts on hg-あ');
+  S.grade(true);
+  is([S.isBuried('kt-ア'), cur(S)], [true, null], 'sibBury buries kt-ア and removes it from the queue when hg-あ is graded');
+  is(S.undo(), true, 'undo after sibBury succeeds');
+  is([cur(S), S.isBuried('kt-ア'), S.state.queue.some((c) => c.id === 'kt-ア')],
+     ['hg-あ', false, true], 'undo reverses sibBury and puts kt-ア back in the queue');
+}
+
+/* ---- maxRev caps regular due cards while keeping relearning cards; reviewMore(10) unlocks more ---- */
+{
+  const { CARDS: baseCards } = loadApp();
+  const hira = baseCards.filter((c) => c.deck === 'Hiragana');
+  const prog = {};
+  /* 2 relearning cards (b === 0, iv === 0, future due) + 15 regular due cards */
+  prog[hira[0].id] = { b: 0, iv: 0, d: Date.now() + 60e3, s: 2, l: 1, st: 0.5, df: 6, lr: Date.now() };
+  prog[hira[1].id] = { b: 0, iv: 0, d: Date.now() + 60e3, s: 2, l: 1, st: 0.5, df: 6, lr: Date.now() };
+  for (let i = 2; i < 17; i++) {
+    prog[hira[i].id] = { b: 2, iv: 3, d: past, s: 3, l: 0, st: 4, df: 5, lr: past };
+  }
+  const { QuizSession: S } = app({ deck: 'Hiragana', newn: 0, maxRev: 5 }, { [KEYS.progress]: prog });
+  S.buildQueue();
+  const qIds = new Set(S.state.queue.map((c) => c.id));
+  is([qIds.has(hira[0].id), qIds.has(hira[1].id), S.state.queue.length, S.revCapped()],
+     [true, true, 7, 10], 'maxRev keeps both relearning cards and caps regular due cards at 5 (10 capped)');
+  S.reviewMore(10);
+  is([S.stats().left, S.revCapped()], [17, 0], 'reviewMore(10) unlocks the remaining 10 due reviews');
+}
+
+/* ---- RT fluency tracking (rtMs, slowKnown) and isLeech ---- */
+{
+  const { QuizSession: S, Srs, CARDS } = app({ deck: 'Hiragana', newn: 3, learn: false });
+  S.resume();
+  const c1 = S.state.current;
+  S.grade(true, { rtMs: 3200 });
+  is([Srs.record(c1.id).rt, Srs.record(c1.id).rtc], [3200, 1], 'grade({ rtMs: 3200 }) stores rt and rtc');
+  is([S.slowKnown(2500).map((c) => c.id), S.slowKnown(4000)], [[c1.id], []], 'slowKnown(2500) surfaces slow recalled cards');
+  /* isLeech flags l >= 5 */
+  const c4 = CARDS.find((c) => c.id === 'hg-い');
+  const c5 = CARDS.find((c) => c.id === 'hg-う');
+  Srs.replace({
+    [c4.id]: { b: 1, iv: 1, d: past, s: 6, l: 4, st: 1, df: 8, lr: past },
+    [c5.id]: { b: 1, iv: 1, d: past, s: 7, l: 5, st: 1, df: 9, lr: past },
+  });
+  is([S.isLeech(c4), S.isLeech(c5)], [false, true], 'isLeech flags cards with lapses >= 5');
+}
+
+/* ---- sentenceChunks and mode: "build" across all buildable built-in phrases ---- */
+{
+  const { QuizSession: S, CARDS, sentenceChunks } = app({ deck: 'Basic grammar', mode: 'build', learn: false });
+  is(S.setMode('build'), true, 'setMode accepts build');
+  const tokyo = CARDS.find((c) => c.id === 'p:とうきょうにいきます');
+  S.state.current = tokyo;
+  S.repick();
+  is([S.state.mode, S.building()], ['build', true], 'build mode activates on buildable phrase cards');
+
+  const phrases = CARDS.filter((c) => c.type === 'phrase' && !c.custom);
+  const buildable = [];
+  const bad = [];
+  for (const p of phrases) {
+    const chunks = sentenceChunks(p);
+    if (!chunks) continue;
+    buildable.push(p.id);
+    if (chunks.length < 3 || chunks.length > 8) bad.push(`${p.id}: len=${chunks.length}`);
+    if (chunks.map((x) => x.kana).join('') !== p.kana.join('')) bad.push(`${p.id}: mismatch`);
+    if (chunks.some((x) => !x.kana || !x.text)) bad.push(`${p.id}: empty chunk`);
+  }
+  is(buildable.length >= 50, true, `many built-in phrases are buildable (${buildable.length})`);
+  is(bad, [], 'every buildable phrase yields 3-8 chunks whose joined .kana equals c.kana.join("")');
+
+  /* verify kanji mode preserves exact kana concatenation */
+  S.saveSettings({ kanji: true });
+  const badKanji = [];
+  for (const p of phrases) {
+    const chunks = sentenceChunks(p);
+    if (!chunks) continue;
+    if (chunks.map((x) => x.kana).join('') !== p.kana.join('')) badKanji.push(p.id);
+  }
+  is(badKanji, [], 'sentenceChunks with kanji=true still joins to exact c.kana.join("")');
+}
+
 done();

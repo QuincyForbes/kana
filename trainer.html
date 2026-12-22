@@ -15,14 +15,14 @@
 <meta name="theme-color" content="#F2F3EE" data-light="#F2F3EE" data-dark="#141814">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<script src="js/theme.js?v=32"></script>
+<script src="js/theme.js?v=33"></script>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cstyle%3Etext%7Bfill:%231B221E%7D@media(prefers-color-scheme:dark)%7Btext%7Bfill:%23E7ECE7%7D%7D%3C/style%3E%3Ctext y='.9em' font-size='85'%3Eア%3C/text%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&family=Zen+Old+Mincho:wght@600;900&family=Shippori+Mincho:wght@500;700&family=Klee+One:wght@400&family=IBM+Plex+Mono:wght@400;500&display=swap" onload="this.onload=null;this.rel='stylesheet'">
 <noscript><link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&family=Zen+Old+Mincho:wght@600;900&family=Shippori+Mincho:wght@500;700&family=Klee+One:wght@400&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet"></noscript>
-<link rel="stylesheet" href="css/trainer.css?v=32">
-<link rel="stylesheet" href="css/site.css?v=32">
+<link rel="stylesheet" href="css/trainer.css?v=33">
+<link rel="stylesheet" href="css/site.css?v=33">
 </head>
 <body class="has-bottomnav">
 <a class="skip" href="#main">Skip to content</a>
@@ -102,6 +102,7 @@
         <option value="match">Match ひらがな ↔ カタカナ</option>
         <option value="hear">Listen &amp; pick the kana</option>
         <option value="cloze">Fill in the particle</option>
+        <option value="build">Build the sentence</option>
         <option value="mixed">Mixed — a different format each time</option>
       </select></label>
       <button id="qopts-btn" type="button" class="ghostbtn" aria-expanded="false" aria-controls="qopts">Options</button>
@@ -114,6 +115,12 @@
         <option value="mix">Mixed — random per card</option>
       </select></label>
       <label class="opt" title="New cards introduced per day, on top of reviews"><span>New cards / day</span><input type="number" id="qnewn" min="0" max="50" value="10" inputmode="numeric"></label>
+      <label class="opt" title="Target recall probability for FSRS intervals — higher schedules more frequent reviews"><span>Desired retention</span><select id="qret">
+        <option value="0.85">85% — lighter</option>
+        <option value="0.90" selected>90% — balanced</option>
+        <option value="0.95">95% — intensive</option>
+      </select></label>
+      <label class="opt" title="Maximum scheduled reviews per day (0 = no limit)"><span>Max reviews / day</span><input type="number" id="qmaxrev" min="0" max="200" value="0" inputmode="numeric" placeholder="0"></label>
       <span class="optchecks">
         <label title="Show each new card in full before it is asked"><input type="checkbox" id="qlearn" checked> introduce new cards first</label>
         <label><input type="checkbox" id="qspeak" checked> speak on reveal</label>
@@ -123,6 +130,7 @@
         <label title="Cycle Gothic, Mincho and handwritten fonts on each card"><input type="checkbox" id="qfonts"> vary fonts</label>
         <label title="Show natural kanji with hidden furigana on phrase cards"><input type="checkbox" id="qkanji"> kanji on phrases</label>
         <label title="Grade Again / Hard / Good / Easy with interval previews"><input type="checkbox" id="q4grade"> 4-grade FSRS</label>
+        <label title="Hide the hiragana/katakana counterpart until tomorrow after reviewing one"><input type="checkbox" id="qsib"> bury counterpart for today</label>
       </span>
     </div>
 
@@ -148,25 +156,27 @@
     <details class="panel mydecks" id="mydecks">
       <summary>My decks — build your own</summary>
       <p class="mdhelp"><b>As you learn:</b> tap <b>＋</b> beside any phrase or kanji in Study, or <b>＋ Add to a deck</b> under a quiz card, to collect it into a deck of your own — the guide's example words have one too. A collected card isn't copied: it keeps its single progress record and simply appears in your deck as well.</p>
-      <p class="mdhelp"><b>In bulk:</b> paste or load cards, one per line: <code>front, reading (kana, optional), meaning</code>. Commas in the meaning are fine. Tab-separated works too. Decks live in this browser and ride the same spaced-repetition scheduler; audio uses the browser's Japanese voice. Kana readings unlock typed-romaji answers automatically; kanji-only cards flip-grade.</p>
+      <p class="mdhelp"><b>In bulk:</b> paste or load cards, one per line: <code>front, reading (kana, optional), meaning</code> (commas in the meaning and tab-separated lines work too) — or Obsidian Spaced Repetition Markdown (<code>front :: back</code> / <code>front ::: back</code>) from a <code>.md</code> file. Decks live in this browser and ride the same spaced-repetition scheduler; kana readings unlock typed-romaji answers automatically.</p>
       <div class="mdrow">
         <input id="md-name" placeholder="Deck name" aria-label="Deck name">
         <button id="md-load" type="button">Load file…</button>
-        <input type="file" id="md-fileinput" accept=".csv,.tsv,.txt" hidden>
+        <input type="file" id="md-fileinput" accept=".csv,.tsv,.txt,.md" hidden>
       </div>
-      <textarea id="md-csv" rows="5" spellcheck="false" aria-label="Cards, one per line" placeholder="日本, にほん, Japan&#10;水, みず, water&#10;ありがとう, , thanks"></textarea>
+      <textarea id="md-csv" rows="5" spellcheck="false" aria-label="Cards, one per line" placeholder="日本, にほん, Japan&#10;水, みず, water&#10;ありがとう :: thanks"></textarea>
       <div class="mdrow"><button id="md-import" type="button" class="primary">Save deck</button><span id="md-count" class="mdcount" role="status" aria-live="polite"></span></div>
       <ul id="md-list"></ul>
     </details>
 
     <details class="panel" id="qdata">
       <summary>Backup &amp; reset</summary>
-      <p class="mdhelp">Progress is saved in this browser only. Export a backup before clearing browser data or moving to another device; Import replaces what is here with a backup file.</p>
+      <p class="mdhelp">Progress is saved in this browser only. Export a backup before clearing browser data or moving to another device; Import replaces what is here, while Merge backup combines two devices and keeps the more advanced progress.</p>
       <div class="mdrow">
         <button id="qexport" type="button">Export progress</button>
         <button id="qimport" type="button">Import…</button>
+        <button type="button" id="qmerge">Merge backup…</button>
         <button id="qreset" type="button" class="danger">Reset all progress</button>
         <input type="file" id="qfile" accept=".json" hidden>
+        <input id="qfile-merge" type="file" accept="application/json,.json" hidden>
       </div>
       <p id="qbackup-status" class="mdcount" role="status" aria-live="polite"></p>
     </details>
@@ -186,12 +196,24 @@
     <div class="mast">
       <p class="jp" lang="ja">シャドーイング</p>
       <h1>Say it with the voice</h1>
-      <p>Listening isn't speaking. Hear a phrase, say it <b>along with</b> the voice (not after it), record yourself, then play the voice and your attempt back to back. Phrases come from characters you can already read. Nothing here is graded, and a recording stays on this device and is dropped when you move on.</p>
+      <p>Listening isn't speaking. Hear a phrase or full dialogue, say it <b>along with</b> the voice (not after it), record yourself, then play back to compare. Nothing here is graded, and recordings stay on this device and are dropped when you move on.</p>
+    </div>
+    <div class="sh-bar">
+      <div class="sh-seg" id="sh-src" role="group" aria-label="Shadowing source">
+        <button type="button" class="sh-pill" data-src="phrases" aria-pressed="true">Single phrases</button>
+        <button type="button" class="sh-pill" data-src="dialogues" aria-pressed="false">Dialogues</button>
+      </div>
+      <div class="sh-seg" id="sh-rate" role="group" aria-label="Playback speed">
+        <button type="button" class="sh-pill" data-rate="0.75" aria-pressed="false">0.75×</button>
+        <button type="button" class="sh-pill" data-rate="1" aria-pressed="true">1.0×</button>
+        <button type="button" class="sh-pill" data-rate="1.15" aria-pressed="false">1.15×</button>
+      </div>
     </div>
     <p class="qwarn" id="shadow-early" hidden>You haven't learned many characters yet, so these are the shortest phrases. Once you've answered some kana in the Quiz, this view fills with phrases you can read.</p>
     <div class="qcard shadow" id="shadow-card"></div>
     <p class="mdcount" id="shadow-note" role="status" aria-live="polite"></p>
     <div class="shopts">
+      <label title="Draw from phrases you have already studied in Quiz first"><input type="checkbox" id="sh-learned"> learned phrases first</label>
       <label><input type="checkbox" id="sh-slow"> slow audio</label>
       <label><input type="checkbox" id="sh-male"> male voice</label>
       <label><input type="checkbox" id="sh-rand"> random voice</label>
@@ -218,10 +240,53 @@
       <div><div class="plist-head"><h3>Known</h3></div><ul id="pknown"></ul></div>
       <div><div class="plist-head"><h3>Your mix-ups</h3><span class="plist-acts"><button id="pmixDrill" type="button" class="minibtn" hidden>drill these now</button></span></div><ul id="pmix"></ul></div>
       <div><div class="plist-head"><h3>Keeps tripping you</h3><span class="plist-acts"><button id="plapseDrill" type="button" class="minibtn" hidden>drill these now</button><button id="plapseSave" type="button" class="minibtn" hidden>save as a deck</button></span></div><ul id="plapse"></ul></div>
+      <div class="plist-col" id="pslow-wrap"><div class="plist-head"><h3>Slowest known</h3><div class="plist-acts"><button id="pslowDrill" type="button" class="minibtn" hidden>drill these now</button></div></div><ul id="pslow"></ul></div>
     </div>
+    <div id="psusp-wrap" class="psusp" hidden><h3>Suspended cards</h3><ul id="psusp"></ul></div>
   </div>
   </main>
 </div>
+
+<dialog id="kbd-modal" class="kbd-modal" aria-labelledby="kbd-title">
+  <div class="kbd-head">
+    <h2 id="kbd-title">Keyboard shortcuts</h2>
+    <button type="button" class="minibtn kbd-close" id="kbd-close" aria-label="Close shortcuts">Close</button>
+  </div>
+  <div class="kbd-grid">
+    <section class="kbd-sec">
+      <h3>Study</h3>
+      <dl>
+        <dt><kbd>/</kbd></dt><dd>Jump to search</dd>
+        <dt><kbd>Esc</kbd></dt><dd>Clear &amp; leave search</dd>
+        <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Switch trainer tabs (when focused)</dd>
+        <dt><kbd>?</kbd></dt><dd>Open or close this list</dd>
+      </dl>
+    </section>
+    <section class="kbd-sec">
+      <h3>Quiz</h3>
+      <dl>
+        <dt><kbd>Space</kbd> / <kbd>Enter</kbd></dt><dd>Reveal answer or check typed / built sentence</dd>
+        <dt><kbd>1</kbd> – <kbd>4</kbd></dt><dd>Pick choice, or grade (Again / Hard / Good / Easy)</dd>
+        <dt><kbd>1</kbd> – <kbd>9</kbd></dt><dd>Pick word tile in Build mode</dd>
+        <dt><kbd>⌫</kbd></dt><dd>Remove last tile in Build mode</dd>
+        <dt><kbd>s</kbd> / <kbd>Shift</kbd>+<kbd>s</kbd></dt><dd>Speak audio (hold Shift for slow)</dd>
+        <dt><kbd>Alt</kbd>+<kbd>s</kbd> / <kbd>F2</kbd></dt><dd>Speak while typing</dd>
+        <dt><kbd>b</kbd></dt><dd>Bury card until tomorrow</dd>
+        <dt><kbd>u</kbd></dt><dd>Undo last grade</dd>
+      </dl>
+    </section>
+    <section class="kbd-sec">
+      <h3>Speak</h3>
+      <dl>
+        <dt><kbd>s</kbd></dt><dd>Play phrase or dialogue</dd>
+        <dt><kbd>r</kbd></dt><dd>Record / Shadow while listening</dd>
+        <dt><kbd>m</kbd></dt><dd>Play your recording</dd>
+        <dt><kbd>n</kbd></dt><dd>Next phrase or dialogue</dd>
+        <dt><kbd>Esc</kbd></dt><dd>Cancel recording, loop, or dialogue</dd>
+      </dl>
+    </section>
+  </div>
+</dialog>
 
 <div class="bottomnav" role="tablist" aria-label="Trainer views">
   <button class="tab" role="tab" data-mode="study" aria-controls="view-study" aria-selected="true">Study</button>
@@ -230,25 +295,25 @@
   <button class="tab" role="tab" data-mode="progress" aria-controls="view-progress" aria-selected="false" tabindex="-1">Progress</button>
 </div>
 
-<script src="js/site.js?v=32"></script>
-<script src="js/store.js?v=32"></script>
-<script src="js/srs.js?v=32"></script>
-<script src="js/kana-data.js?v=32"></script>
-<script src="js/pitch-data.js?v=32"></script>
-<script src="js/phrase-kanji.js?v=32"></script>
-<script src="js/trainer-data.js?v=32"></script>
-<script src="js/legacy-ids.js?v=32"></script>
-<script src="js/decks.js?v=32"></script>
-<script src="js/trainer-romaji.js?v=32"></script>
-<script src="js/trainer-cards.js?v=32"></script>
-<script src="js/trainer-session.js?v=32"></script>
-<script src="js/trainer-ui.js?v=32"></script>
-<script src="js/dialogues.js?v=32"></script>
-<script src="js/trainer-study.js?v=32"></script>
-<script src="js/trainer-panels.js?v=32"></script>
-<script src="js/trainer-quiz.js?v=32"></script>
-<script src="js/trainer-progress.js?v=32"></script>
-<script src="js/trainer-shadow.js?v=32"></script>
-<script src="js/trainer.js?v=32"></script>
+<script src="js/site.js?v=33"></script>
+<script src="js/store.js?v=33"></script>
+<script src="js/srs.js?v=33"></script>
+<script src="js/kana-data.js?v=33"></script>
+<script src="js/pitch-data.js?v=33"></script>
+<script src="js/phrase-kanji.js?v=33"></script>
+<script src="js/trainer-data.js?v=33"></script>
+<script src="js/legacy-ids.js?v=33"></script>
+<script src="js/decks.js?v=33"></script>
+<script src="js/trainer-romaji.js?v=33"></script>
+<script src="js/trainer-cards.js?v=33"></script>
+<script src="js/trainer-session.js?v=33"></script>
+<script src="js/trainer-ui.js?v=33"></script>
+<script src="js/dialogues.js?v=33"></script>
+<script src="js/trainer-study.js?v=33"></script>
+<script src="js/trainer-panels.js?v=33"></script>
+<script src="js/trainer-quiz.js?v=33"></script>
+<script src="js/trainer-progress.js?v=33"></script>
+<script src="js/trainer-shadow.js?v=33"></script>
+<script src="js/trainer.js?v=33"></script>
 </body>
 </html>

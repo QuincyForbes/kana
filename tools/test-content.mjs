@@ -109,6 +109,9 @@ none(Object.entries(PHRASE_CLOZE).filter(([id, [idx, part, hint, ban = []]]) => 
 }).map(([id]) => id), 'every PHRASE_CLOZE index matches the exact particle and has >=3 unambiguous distractors');
 
 /* ---- mini-dialogues: structure + recorded clips in both voices ---- */
+is(DIALOGUES.length >= 10, true, `DIALOGUES has at least 10 graded scenes (${DIALOGUES.length})`);
+none(DIALOGUES.filter((d) => ![1, 2, 3].includes(d.level)).map((d) => `${d.id}:${d.level}`),
+  'every DIALOGUES scene has level in [1, 2, 3]');
 is(new Set(DIALOGUES.map((d) => d.id)).size, DIALOGUES.length, 'DIALOGUES ids are unique');
 none(DIALOGUES.filter((d) => !d.id || !Array.isArray(d.opts) || !Number.isInteger(d.ans) || d.ans < 0 || d.ans >= d.opts.length).map((d) => d.id),
   'every DIALOGUES entry has a valid answer index');
@@ -130,6 +133,12 @@ none(DIALOGUES.flatMap((d) => d.lines.map((l) => l[2])).filter((t) => !listed.ha
   const tabePast = Conj.POOL.find((x) => x.base === 'たべます' && x.target === 'past');
   const tabeNeg = Conj.POOL.find((x) => x.base === 'たべます' && x.target === 'negative');
   const kireiNeg = Conj.POOL.find((x) => x.base === 'きれい' && x.target.startsWith('negative'));
+  const kaeruTe = Conj.POOL.find((x) => x.base === 'かえる' && x.target === 'て-form');
+  const hashiruTe = Conj.POOL.find((x) => x.base === 'はしる' && x.target === 'て-form');
+  const ikuTe = Conj.POOL.find((x) => x.base === 'いく' && x.target === 'て-form');
+  const kuruTe = Conj.POOL.find((x) => x.base === 'くる' && x.target === 'て-form');
+  const kuruNai = Conj.POOL.find((x) => x.base === 'くる' && x.target === 'plain negative (ない)');
+  const iiPast = Conj.POOL.find((x) => x.base === 'いい' && x.target.startsWith('past ('));
   is(Conj.matches('oishiikattadesu', oishiiPast), false, 'guide-conj rejects *oishiikattadesu');
   is(Conj.matches('oishiikunaidesu', oishiiNeg), false, 'guide-conj rejects *oishiikunaidesu');
   is(Conj.matches('oishikattadesu', oishiiPast), true, 'guide-conj accepts oishikattadesu');
@@ -138,12 +147,32 @@ none(DIALOGUES.flatMap((d) => d.lines.map((l) => l[2])).filter((t) => !listed.ha
   is(Conj.matches('食べました', tabePast), true, 'guide-conj accepts kanji 食べました');
   is(Conj.matches('tabemasenn', tabeNeg), true, 'guide-conj accepts IME nn (tabemasenn)');
   is(Conj.matches('kirei dewa arimasen', kireiNeg), true, 'guide-conj accepts kirei dewa arimasen');
+  is([kaeruTe?.kana, Conj.matches('かえって', kaeruTe), Conj.matches('かえて', kaeruTe)],
+     ['かえって', true, false], 'guide-conj deceptive godan かえる -> かえって');
+  is([hashiruTe?.kana, Conj.matches('はしって', hashiruTe), Conj.matches('はして', hashiruTe)],
+     ['はしって', true, false], 'guide-conj deceptive godan はしる -> はしって');
+  is([ikuTe?.kana, Conj.matches('いって', ikuTe), Conj.matches('いいて', ikuTe)],
+     ['いって', true, false], 'guide-conj irregular いく -> いって');
+  is([kuruTe?.kana, kuruNai?.kana, Conj.matches('こない', kuruNai), Conj.matches('きない', kuruNai)],
+     ['きて', 'こない', true, false], 'guide-conj irregular くる -> きて & こない');
+  is([iiPast?.kana, Conj.matches('よかったです', iiPast), Conj.matches('いかったです', iiPast)],
+     ['よかったです', true, false], 'guide-conj irregular いい -> よかったです');
+  is([kireiNeg?.kana, Conj.matches('きれいじゃないです', kireiNeg), Conj.matches('きれくないです', kireiNeg)],
+     ['きれいじゃないです', true, false], 'guide-conj deceptive な-adj きれい -> きれいじゃないです');
 
   const guideJs = read('js/guide.js');
   const resMatch = guideJs.match(/const GUIDE_RESERVED_DECKS = (\[[\s\S]*?\]);/);
   const guideReserved = resMatch ? new Function('return ' + resMatch[1])() : [];
   none(DECK_ORDER.filter((d) => !guideReserved.includes(d)), 'GUIDE_RESERVED_DECKS covers every built-in DECK_ORDER deck');
   none(RESERVED_DECKS.filter((d) => !guideReserved.includes(d)), 'GUIDE_RESERVED_DECKS covers every built-in RESERVED_DECKS entry');
+
+  const pitchMatch = guideJs.match(/const PITCH_CURATED = (\[[\s\S]*?\]);/);
+  const pitchCurated = pitchMatch ? new Function('return ' + pitchMatch[1])() : [];
+  is(pitchCurated.length, 30, 'PITCH_CURATED has all 30 HVPT pitch words');
+  none(pitchCurated.filter(([id]) => !Array.isArray(PITCH[id]) || !PITCH[id].length).map(([id]) => id),
+    'every PITCH_CURATED word exists in PITCH');
+  none(pitchCurated.filter(([, kana]) => !listed.has(kana)).map(([, kana]) => kana),
+    'every PITCH_CURATED word exists in tools/texts.json');
 }
 
 /* ---- index.html milestone totals match CARDS ---- */

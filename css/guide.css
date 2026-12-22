@@ -273,14 +273,57 @@ button[data-rec-play]{width:auto;padding:0 12px;font-size:11.5px;letter-spacing:
 .pairplay{border:1px solid var(--ink);background:var(--cell);font-family:var(--body);
   font-size:13px;padding:9px 16px;cursor:pointer;color:var(--ink)}
 .pairscore{font-size:12px;letter-spacing:.1em;color:var(--ink-soft)}
+.pair-opt{display:inline-flex;align-items:center;gap:7px;font-size:13px;color:var(--ink-soft);cursor:pointer;user-select:none}
+.pair-opt input{width:16px;height:16px;accent-color:var(--shu);cursor:pointer;margin:0}
+.pair-meta{display:inline-block;margin-left:8px;font-size:11.5px;letter-spacing:.05em;color:var(--ink-soft);white-space:nowrap}
+
+/* ---------- active pitch accent ear-trainer ---------- */
+.pitch-btns{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0 0}
+.pitch-btns button{position:relative;border:1px solid var(--rule);background:var(--cell);font-family:var(--body);
+  font-size:13px;padding:10px 8px;cursor:pointer;color:var(--ink);text-align:center;border-radius:2px}
+.pitch-btns button b{display:block;font-size:13.5px;font-weight:600;margin-bottom:2px}
+.pitch-btns button em{display:block;font-style:normal;font-size:11.5px;color:var(--ink-soft)}
+.pitch-btns .pbtn-k{position:absolute;top:5px;left:7px;font-size:10.5px;color:var(--ink-soft);opacity:.8}
+.pitch-btns button.is-right{border-color:var(--hira);background:var(--known-tint)}
+.pitch-btns button.is-wrong{border-color:var(--shu);background:var(--warn-bg)}
+.pitch-contour{min-height:12px;margin-top:10px}
+.pitch-contour:empty{display:none}
+.pitch-morae{display:flex;align-items:stretch;flex-wrap:wrap;gap:0;margin:0 0 8px}
+.pmora{position:relative;display:inline-flex;flex-direction:column;align-items:center;justify-content:center;
+  min-width:34px;padding:7px 8px 5px;background:var(--paper);border-top:2px solid transparent;border-bottom:2px solid transparent}
+.pmora.is-h{border-top:2.5px solid var(--hira)}
+.pmora.is-l{border-bottom:2.5px solid var(--ink-soft)}
+.pmora.is-drop{border-right:2.5px solid var(--shu)}
+.pmora.is-rise{border-left:2px solid var(--hira)}
+.pmora.is-part{opacity:.68;background:transparent}
+.pmora-ch{font-family:var(--kana);font-size:18px;line-height:1.15;color:var(--ink);display:inline-flex;align-items:baseline;gap:1px}
+.pmora-down{font-style:normal;font-family:var(--body);font-size:12px;font-weight:700;color:var(--shu)}
+.pmora-hl{font-size:10px;letter-spacing:.08em;color:var(--ink-soft);margin-top:2px}
+.pmora.is-h .pmora-hl{color:var(--hira);font-weight:600}
+.pitch-word{font-size:13.5px;color:var(--ink-soft)}
+.pitch-word b{font-family:var(--kana);font-size:17px;font-weight:500;color:var(--ink);margin-right:4px}
+.pitch-word em{font-style:normal;color:var(--ink)}
+
+/* ---------- conjugation drill ---------- */
 .conjbox{margin-top:22px}
+.conj-filters{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 12px}
+.cchip{appearance:none;border:1px solid var(--rule);background:var(--paper);color:var(--ink-soft);
+  font-family:var(--body);font-size:12.5px;letter-spacing:.03em;padding:6px 11px;border-radius:2px;cursor:pointer}
+.cchip[aria-pressed="true"]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
 .conj-q{font-size:16px;margin:10px 0 12px}
 .conj-q b{font-size:21px;color:var(--hira)}
 .conj-q span{color:var(--ink-soft);font-size:14px}
 .conj-q em{font-style:normal;color:var(--shu);font-weight:600}
 .conj-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.conj-row input{flex:1;min-width:180px;font:inherit;font-size:16px;padding:8px 11px;border:1px solid var(--c-input-border,var(--rule));
-  background:var(--paper);color:var(--ink);border-radius:2px}
+.conj-row input{flex:1 1 160px;min-width:0;max-width:100%;font:inherit;font-size:16px;padding:8px 11px;
+  border:1px solid var(--c-input-border,var(--rule));background:var(--paper);color:var(--ink);border-radius:2px}
+.conj-hint{margin:10px 0 0;padding:8px 12px;font-size:13.5px;color:var(--ink);background:var(--paper);
+  border-left:3px solid var(--kata)}
+.conj-hint[hidden]{display:none}
+.conj-weak{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px;font-size:12.5px;color:var(--ink-soft)}
+.conj-weak[hidden]{display:none}
+.conj-reset{appearance:none;border:1px solid var(--rule);background:var(--paper);color:var(--ink-soft);
+  font-family:var(--body);font-size:11.5px;padding:4px 9px;border-radius:2px;cursor:pointer}
 
 /* ---------- stroke order + tracing ---------- */
 .strokes{width:108px;height:108px;background:var(--cell);border:1px solid var(--rule);display:block}
@@ -289,9 +332,13 @@ button[data-rec-play]{width:auto;padding:0 12px;font-size:11.5px;letter-spacing:
   font-family:var(--body);font-size:11px;padding:6px 4px;cursor:pointer;white-space:nowrap}
 .tracebox{margin:0 0 16px}
 #trace-cv{background:var(--cell);border:1px solid var(--rule);width:240px;height:240px;max-width:100%;cursor:crosshair;display:block}
-.tracebtns{display:flex;gap:8px;margin-top:6px;max-width:240px}
-.tracebtns button{flex:1;border:1px solid var(--rule);background:var(--cell);color:var(--ink-soft);
-  font-family:var(--body);font-size:12px;padding:7px;cursor:pointer}
+.trace-fb{min-height:20px;max-width:280px;margin:7px 0 0;font-size:13px;color:var(--ink-soft)}
+.trace-fb.ok{color:var(--hira)}
+.trace-fb.warn{color:var(--shu)}
+.tracebtns{display:flex;gap:6px;margin-top:6px;max-width:280px;flex-wrap:wrap}
+.tracebtns button{flex:1 1 auto;border:1px solid var(--rule);background:var(--cell);color:var(--ink-soft);
+  font-family:var(--body);font-size:12px;padding:7px 8px;cursor:pointer;white-space:nowrap}
+.tracebtns button[aria-pressed="true"]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
 
 /* ---------- character detail modal ---------- */
 .detail-modal{
@@ -332,8 +379,9 @@ button:active{transform:scale(.97)}
   .speak.mic:hover{background:var(--shu);border-color:var(--shu);color:var(--on-shu)}
   .slowbtn:hover{border-color:var(--ink-soft);color:var(--ink)}
   .slowbtn[aria-pressed="true"]:hover{color:var(--paper);border-color:var(--ink)}
-  .words .word:hover,.gex:hover,.pairbtns button:hover,.strokebtns button:hover,.tracebtns button:hover,
-  .modal-nav:hover,.modal-x:hover,.mini-chip:hover,.pword:hover,.tglyph:hover{border-color:var(--ink);color:var(--ink)}
+  .words .word:hover,.gex:hover,.pairbtns button:hover,.pitch-btns button:hover,.strokebtns button:hover,.tracebtns button:hover,
+  .cchip:hover,.conj-reset:hover,.modal-nav:hover,.modal-x:hover,.mini-chip:hover,.pword:hover,.tglyph:hover{border-color:var(--ink);color:var(--ink)}
+  .cchip[aria-pressed="true"]:hover,.tracebtns button[aria-pressed="true"]:hover{color:var(--paper);border-color:var(--ink)}
   .tglyph.gh:hover{color:var(--hira)}
   .tglyph.gk:hover{color:var(--kata)}
   .wordadd:hover{color:var(--hira);border-color:var(--ink)}
@@ -375,7 +423,7 @@ button:active{transform:scale(.97)}
   .k-cell{padding:2px}
   .gr{font-size:9px}
   .mnem .shape{width:80px;height:80px}
-  .pairbtns{grid-template-columns:1fr}
+  .pairbtns,.pitch-btns{grid-template-columns:1fr}
   .detail-modal{
     width:100vw;max-width:100vw;max-height:100dvh;height:100dvh;margin:0;border:0;
     padding:calc(14px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(18px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
@@ -387,7 +435,8 @@ button:active{transform:scale(.97)}
   .modal-nav,.modal-x{width:44px;height:44px}
   .jumpnav a{min-height:44px;display:inline-flex;align-items:center}
   .wordadd{min-width:44px;min-height:44px;display:inline-grid;place-items:center}
-  .strokebtns button,.tracebtns button,.slowbtn,.toggle button,.pairplay,.mini-btn,.mini-chip,.pword,.tglyph{min-height:44px}
+  .strokebtns button,.tracebtns button,.slowbtn,.toggle button,.pairplay,.mini-btn,.mini-chip,.pword,.tglyph,
+  .cchip,.conj-reset,.pitch-btns button,.pair-opt{min-height:44px}
   table.mini td{padding-top:10px;padding-bottom:10px}
   .human{min-height:44px;display:inline-flex;align-items:center;padding:8px 0}
 }
@@ -404,7 +453,8 @@ button:active{transform:scale(.97)}
   body:not([data-panel="chart"]) .masthead{display:block!important;position:static;width:auto;height:auto;margin:0;padding:44px 0 28px;overflow:visible;clip:auto;clip-path:none;white-space:normal;border-bottom:2px solid var(--ink)}
   section[hidden]{display:block!important}
   section{padding-top:24px}
-  .jumpnav,.audiobar,#drill-sec,.toggle,.conjbox,.pairbtns,.pairrow,.pairverdict,
+  .jumpnav,.audiobar,#drill-sec,.toggle,.conjbox,.conj-filters,.conj-hint,.conj-weak,.pitchbox,
+  .pairbtns,.pairrow,.pairverdict,.trace-fb,
   .slowbtn,.speak,.warn,#audio-warn,.detail-modal,.strokebtns,table.mini td.play,.mini-btn .play{display:none!important}
   .tcard,.rule,.pcard,.afterkana{break-inside:avoid}
 }

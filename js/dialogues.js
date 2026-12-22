@@ -1,10 +1,12 @@
 "use strict";
-/* Mini-dialogues — 4 short everyday conversations built from the trainer's
-   recorded phrases, playing Speaker A (Nanami) and Speaker B (Keita) in
-   sequence with a 1-question comprehension check each.                     */
+/* Mini-dialogues — 10 graded everyday conversations (Levels 1–3) built
+   exclusively from the trainer's recorded clips (tools/texts.json), playing
+   Speaker A (Nanami) and Speaker B (Keita) in sequence with live
+   comprehension coverage, line-level deck mining, and a comprehension check. */
 const DIALOGUES = [
   {
-    id: "dlg-konbini", title: "At the convenience store", jp: "コンビニで",
+    id: "dlg-konbini", level: 1, topic: "Shopping",
+    title: "At the convenience store", jp: "コンビニで",
     lines: [
       ["f", "Staff", "いらっしゃいませ", "irasshaimase", "Welcome!"],
       ["f", "Staff", "あたためますか", "atatamemasu ka", "Shall I heat it up?"],
@@ -17,7 +19,8 @@ const DIALOGUES = [
     ans: 0,
   },
   {
-    id: "dlg-ramen", title: "At a ramen shop", jp: "ラーメンやさんで",
+    id: "dlg-ramen", level: 1, topic: "Dining",
+    title: "At a ramen shop", jp: "ラーメンやさんで",
     lines: [
       ["f", "Staff", "いらっしゃいませ", "irasshaimase", "Welcome!"],
       ["m", "You", "ひとりです", "hitori desu", "Table for one"],
@@ -31,7 +34,37 @@ const DIALOGUES = [
     ans: 1,
   },
   {
-    id: "dlg-station", title: "At the station", jp: "えきで",
+    id: "dlg-cafe", level: 1, topic: "Dining",
+    title: "Ordering at a café", jp: "カフェで",
+    lines: [
+      ["f", "Staff", "いらっしゃいませ", "irasshaimase", "Welcome!"],
+      ["m", "You", "メニューをおねがいします", "menyuu o onegaishimasu", "Menu, please"],
+      ["m", "You", "これをください", "kore o kudasai", "This one, please"],
+      ["f", "Staff", "こちらでおめしあがりですか", "kochira de omeshiagari desu ka", "For here?"],
+      ["m", "You", "もちかえりです", "mochikaeri desu", "To go (takeout)"],
+      ["f", "Staff", "ありがとうございます", "arigatou gozaimasu", "Thank you very much"],
+    ],
+    q: "Where will the customer have their order?",
+    opts: ["Inside the café", "To go (takeout)", "At the station"],
+    ans: 1,
+  },
+  {
+    id: "dlg-meet", level: 1, topic: "Social",
+    title: "Meeting someone", jp: "はじめまして",
+    lines: [
+      ["f", "Nanami", "はじめまして", "hajimemashite", "Nice to meet you"],
+      ["m", "Keita", "カナダからきました", "kanada kara kimashita", "I'm from Canada"],
+      ["m", "Keita", "にほんごをべんきょうしています", "nihongo o benkyou shite imasu", "I'm studying Japanese"],
+      ["f", "Nanami", "ほんとうですか", "hontou desu ka", "Really?"],
+      ["m", "Keita", "よろしくおねがいします", "yoroshiku onegaishimasu", "Looking forward to getting to know you"],
+    ],
+    q: "Where is Keita from?",
+    opts: ["Japan", "Canada", "He didn't say"],
+    ans: 1,
+  },
+  {
+    id: "dlg-station", level: 2, topic: "Travel",
+    title: "At the station", jp: "えきで",
     lines: [
       ["m", "You", "すみません", "sumimasen", "Excuse me"],
       ["m", "You", "きっぷをかいたいです", "kippu o kaitai desu", "I'd like to buy a ticket"],
@@ -45,22 +78,130 @@ const DIALOGUES = [
     ans: 2,
   },
   {
-    id: "dlg-meet", title: "Meeting someone", jp: "はじめまして",
+    id: "dlg-directions", level: 2, topic: "Travel",
+    title: "Asking directions", jp: "みちをきく",
     lines: [
-      ["f", "Nanami", "はじめまして", "hajimemashite", "Nice to meet you"],
-      ["m", "Keita", "カナダからきました", "kanada kara kimashita", "I'm from Canada"],
-      ["m", "Keita", "にほんごをべんきょうしています", "nihongo o benkyou shite imasu", "I'm studying Japanese"],
-      ["f", "Nanami", "ほんとうですか", "hontou desu ka", "Really?"],
-      ["m", "Keita", "よろしくおねがいします", "yoroshiku onegaishimasu", "Looking forward to getting to know you"],
+      ["m", "You", "すみません", "sumimasen", "Excuse me"],
+      ["m", "You", "えきはどこですか", "eki wa doko desu ka", "Where is the station?"],
+      ["f", "Local", "まっすぐ", "massugu", "Straight ahead"],
+      ["m", "You", "ちかいですか", "chikai desu ka", "Is it close?"],
+      ["m", "You", "あるいていけますか", "aruite ikemasu ka", "Can I walk there?"],
+      ["f", "Local", "はい", "hai", "Yes"],
+      ["m", "You", "ありがとうございます", "arigatou gozaimasu", "Thank you"],
     ],
-    q: "Where is Keita from?",
-    opts: ["Japan", "Canada", "He didn't say"],
+    q: "How should the traveller get to the station?",
+    opts: ["Take a taxi", "Walk straight ahead", "Turn left at the bank"],
+    ans: 1,
+  },
+  {
+    id: "dlg-hotel", level: 2, topic: "Stay",
+    title: "Hotel check-in", jp: "ホテルで",
+    lines: [
+      ["f", "Staff", "いらっしゃいませ", "irasshaimase", "Welcome!"],
+      ["m", "You", "チェックイン", "chekkuin", "Check-in"],
+      ["m", "You", "よやくしていません", "yoyaku shite imasen", "I don't have a reservation"],
+      ["f", "Staff", "だいじょうぶです", "daijoubu desu", "That's no problem"],
+      ["f", "Staff", "なまえをかいてください", "namae o kaite kudasai", "Please write your name"],
+      ["m", "You", "インターネットはありますか", "intaanetto wa arimasu ka", "Do you have internet?"],
+      ["f", "Staff", "はい", "hai", "Yes"],
+      ["m", "You", "ありがとうございます", "arigatou gozaimasu", "Thank you"],
+    ],
+    q: "Did the guest have a reservation?",
+    opts: ["Yes, booked online", "No, they walked in without one", "They were checking out"],
+    ans: 1,
+  },
+  {
+    id: "dlg-shop", level: 2, topic: "Shopping",
+    title: "Browsing & paying", jp: "かいもの",
+    lines: [
+      ["f", "Staff", "いらっしゃいませ", "irasshaimase", "Welcome!"],
+      ["m", "You", "みているだけです", "mite iru dake desu", "I'm just looking"],
+      ["m", "You", "これはいくらですか", "kore wa ikura desu ka", "How much is this?"],
+      ["m", "You", "ふたつください", "futatsu kudasai", "Two of these, please"],
+      ["m", "You", "カードでいいですか", "kaado de ii desu ka", "Is paying by card okay?"],
+      ["f", "Staff", "はい", "hai", "Yes"],
+      ["f", "Staff", "いじょうでよろしいですか", "ijou de yoroshii desu ka", "Will that be all?"],
+    ],
+    q: "How many items did the shopper ask to buy?",
+    opts: ["One", "Two", "None — they didn't buy anything"],
+    ans: 1,
+  },
+  {
+    id: "dlg-plans", level: 3, topic: "Daily life",
+    title: "Making weekend plans", jp: "しゅうまつのよてい",
+    lines: [
+      ["f", "Nanami", "きのうはあめでした", "kinou wa ame deshita", "It rained yesterday"],
+      ["m", "Keita", "あついですね", "atsui desu ne", "It's hot, isn't it?"],
+      ["f", "Nanami", "きょうはなんようびですか", "kyou wa nanyoubi desu ka", "What day of the week is today?"],
+      ["m", "Keita", "きんようび", "kinyoubi", "Friday"],
+      ["f", "Nanami", "とうきょうにいきます", "toukyou ni ikimasu", "I'm going to Tokyo"],
+      ["m", "Keita", "わたしもいきます", "watashi mo ikimasu", "I'll go too"],
+      ["f", "Nanami", "でんしゃでいきます", "densha de ikimasu", "I'll go by train"],
+    ],
+    q: "How are they planning to travel to Tokyo?",
+    opts: ["By bus", "By train", "On foot"],
+    ans: 1,
+  },
+  {
+    id: "dlg-help", level: 3, topic: "Emergency",
+    title: "Getting help when lost", jp: "こまったとき",
+    lines: [
+      ["m", "You", "すみません", "sumimasen", "Excuse me"],
+      ["m", "You", "みちにまよいました", "michi ni mayoimashita", "I'm lost"],
+      ["m", "You", "ここはどこですか", "koko wa doko desu ka", "Where am I?"],
+      ["f", "Local", "だいじょうぶです", "daijoubu desu", "It's okay, don't worry"],
+      ["m", "You", "にほんごがすこしわかります", "nihongo ga sukoshi wakarimasu", "I understand a little Japanese"],
+      ["m", "You", "ゆっくりおねがいします", "yukkuri onegaishimasu", "Slowly, please"],
+      ["m", "You", "わかりました", "wakarimashita", "I understand"],
+    ],
+    q: "Why did the traveller stop a local?",
+    opts: ["They lost their wallet", "They got lost and asked where they were", "They needed a hospital"],
     ans: 1,
   },
 ];
 
 const Dialogues = (() => {
-  let run = 0, activeBtn = null, sharedAudio = null;
+  let run = 0, activeBtn = null, sharedAudio = null, activeLevel = "all";
+
+  const moraeOf = (s) => (typeof splitMorae === "function" ? splitMorae(s) : [...String(s)]);
+  const normSearch = (s) => {
+    const lo = String(s || "").toLowerCase()
+      .replace(/[āâ]/g, "a").replace(/[īî]/g, "i").replace(/[ūû]/g, "u").replace(/[ēê]/g, "e").replace(/[ōô]/g, "o");
+    return typeof kataToHira === "function" ? kataToHira(lo) : lo;
+  };
+  const phraseCardIds = () => {
+    const ids = new Set();
+    if (typeof CARDS !== "undefined") {
+      CARDS.forEach((c) => { if (c.type === "phrase") ids.add(c.id); });
+    }
+    return ids;
+  };
+
+  /* Nation's comprehensible-input coverage: percentage of tokens in a scene
+     that the learner already knows (either the line's phrase card p:<jp> is
+     learned, or the kana morae in the line are learned via CHAR_ID).        */
+  function coverage(dlg) {
+    const prog = typeof Srs !== "undefined" ? Srs.all() : {};
+    const hasCharMap = typeof CHAR_ID !== "undefined";
+    let known = 0, total = 0;
+    for (const line of dlg.lines) {
+      const jp = line[2];
+      const morae = moraeOf(jp);
+      const cids = hasCharMap ? morae.map((m) => CHAR_ID[m]).filter(Boolean) : [];
+      const weight = Math.max(1, cids.length);
+      total += weight;
+      const pRec = prog["p:" + jp];
+      if (pRec && pRec.b >= 1) {
+        known += weight;
+      } else if (cids.length) {
+        for (const id of cids) {
+          const r = prog[id];
+          if (r && r.b >= 1) known++;
+        }
+      }
+    }
+    return total ? Math.round((100 * known) / total) : 100;
+  }
 
   function stop() {
     run++;
@@ -74,15 +215,15 @@ const Dialogues = (() => {
     document.querySelectorAll(".dlg-line.speaking").forEach((el) => el.classList.remove("speaking"));
   }
 
-  function tryFile(url, myRun) {
+  function tryFile(url, stale, rate) {
     return new Promise((res) => {
-      if (myRun !== run) return res("stopped");
+      if (stale()) return res("stopped");
       if (!sharedAudio) sharedAudio = new Audio();
       const a = sharedAudio;
       a.onended = a.onpause = a.onerror = null;
       try { a.pause(); } catch {}
       a.src = url;
-      a.playbackRate = Prefs.slow() ? 0.75 : 1;
+      a.playbackRate = rate;
       a.preservesPitch = true;
       if ("webkitPreservesPitch" in a) a.webkitPreservesPitch = true;
       let settled = false;
@@ -99,15 +240,26 @@ const Dialogues = (() => {
     });
   }
 
-  async function playLine(voice, text, myRun) {
-    const dirs = voice === "m" ? ["audio/ja-m/", "audio/ja/"] : ["audio/ja/", "audio/ja-m/"];
+  /* Play one recorded line. Third arg may be an internal run number or an
+     options object `{ rate, isStale }` for callers like Shadow.             */
+  async function playLine(voice, text, optsOrRun) {
+    const isNum = typeof optsOrRun === "number";
+    const myRun = isNum ? optsOrRun : run;
+    const extStale = !isNum && typeof optsOrRun?.isStale === "function" ? optsOrRun.isStale : null;
+    const stale = () => (extStale ? extStale() : myRun !== run);
+    const rate = !isNum && Number.isFinite(optsOrRun?.rate)
+      ? optsOrRun.rate
+      : (typeof Prefs !== "undefined" && Prefs.slow() ? 0.75 : 1);
+    const dirs = voice === "pref" && typeof Prefs !== "undefined"
+      ? Prefs.voiceDirs(true)
+      : voice === "m" ? ["audio/ja-m/", "audio/ja/"] : ["audio/ja/", "audio/ja-m/"];
     const file = encodeURIComponent(text) + ".mp3";
     for (const dir of dirs) {
-      const st = await tryFile(dir + file, myRun);
+      const st = await tryFile(dir + file, stale, rate);
       if (st === "blocked") return "blocked";
-      if (st === "ok" || st === "stopped" || myRun !== run) return st;
+      if (st === "ok" || st === "stopped" || stale()) return st;
     }
-    if (myRun === run && typeof Speech !== "undefined") return await Speech.say(text, false);
+    if (!stale() && typeof Speech !== "undefined") return await Speech.say(text, false, { slow: rate < 0.9 });
   }
 
   async function togglePlay(dlg, btn) {
@@ -133,18 +285,63 @@ const Dialogues = (() => {
     if (myRun === run) stop();
   }
 
+  function applyFilter() {
+    document.querySelectorAll("#dialogues .dlg-card").forEach((card) => {
+      const hide = activeLevel !== "all" && card.dataset.dlgLevel !== activeLevel;
+      card.hidden = hide;
+    });
+    if (activeBtn && activeBtn.closest(".dlg-card")?.hidden) stop();
+  }
+
+  function refreshCoverage() {
+    document.querySelectorAll("[data-dlg-cov]").forEach((el) => {
+      const d = DIALOGUES[+el.dataset.dlgCov];
+      if (!d) return;
+      const pct = coverage(d);
+      el.textContent = `Level ${d.level} · ${pct}% readable`;
+      el.classList.toggle("cov-ready", pct >= 85);
+      el.classList.toggle("ready", pct >= 85);
+    });
+  }
+
   function html() {
-    return `<div class="dlg-grid">${DIALOGUES.map((d, di) => `
-      <article class="dlg-card" data-dlg="${di}">
+    const pIds = phraseCardIds();
+    const counts = { 1: 0, 2: 0, 3: 0 };
+    DIALOGUES.forEach((d) => { counts[d.level] = (counts[d.level] || 0) + 1; });
+    const filters = `<div class="dlg-filters" role="group" aria-label="Filter dialogues by level">
+      <button type="button" class="dlg-fbtn" data-dlg-lvl="all" aria-pressed="true">All (${DIALOGUES.length})</button>
+      <button type="button" class="dlg-fbtn" data-dlg-lvl="1" aria-pressed="false">Level 1 (${counts[1]})</button>
+      <button type="button" class="dlg-fbtn" data-dlg-lvl="2" aria-pressed="false">Level 2 (${counts[2]})</button>
+      <button type="button" class="dlg-fbtn" data-dlg-lvl="3" aria-pressed="false">Level 3 (${counts[3]})</button>
+    </div>`;
+    return `${filters}<div class="dlg-grid">${DIALOGUES.map((d, di) => {
+      const pct = coverage(d);
+      const searchText = normSearch([
+        d.title, d.jp, d.topic, `level ${d.level}`,
+        ...d.lines.flatMap(([, , jp, rom, en]) => [jp, rom, en]),
+      ].join(" "));
+      return `
+      <article class="dlg-card" data-dlg="${di}" data-dlg-level="${d.level}" data-k="${esc(searchText)}">
         <div class="dlg-head">
-          <div><h3>${esc(d.title)}</h3><span class="dlg-jp" lang="ja">${esc(d.jp)}</span></div>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">
+          <div class="dlg-titlewrap">
+            <div class="dlg-meta">
+              <span class="dlg-cov${pct >= 85 ? " cov-ready ready" : ""}" data-dlg-cov="${di}" title="Estimated readability from your Quiz progress (Nation's 95% rule)">Level ${d.level} · ${pct}% readable</span>
+              <span class="dlg-topic">${esc(d.topic)}</span>
+            </div>
+            <h3>${esc(d.title)}</h3>
+            <span class="dlg-jp" lang="ja">${esc(d.jp)}</span>
+          </div>
+          <div class="dlg-head-acts">
             <button type="button" class="minibtn dlg-hide" data-dlg-hide="${di}" aria-pressed="false">Hide lines</button>
             <button type="button" class="minibtn dlg-play" data-dlg-play="${di}">▶ Play dialogue</button>
           </div>
         </div>
         <ol class="dlg-lines">${d.lines.map(([v, spk, jp, rom, en], li) => {
-          const khtml = typeof renderPhraseRuby === "function" ? renderPhraseRuby("p:" + jp) : null;
+          const refId = "p:" + jp;
+          const khtml = typeof renderPhraseRuby === "function" ? renderPhraseRuby(refId) : null;
+          const addBtn = pIds.has(refId)
+            ? `<button type="button" class="dlg-add" data-add-ref="${esc(refId)}" title="Add line to a deck" aria-label="Add line to a deck">＋</button>`
+            : "";
           return `
           <li class="dlg-line" data-dlg-line="${di}:${li}">
             <span class="dlg-spk ${v}">${esc(spk)}</span>
@@ -154,6 +351,7 @@ const Dialogues = (() => {
               <span class="dlg-rom">${esc(rom)}</span>
               <span class="dlg-en">${esc(en)}</span>
             </button>
+            ${addBtn}
           </li>`;
         }).join("")}
         </ol>
@@ -164,11 +362,25 @@ const Dialogues = (() => {
           </div>
           <p class="dlg-verdict" aria-live="polite"></p>
         </div>
-      </article>`).join("")}</div>`;
+      </article>`;
+    }).join("")}</div>`;
   }
 
   function wire() {
     document.addEventListener("click", (e) => {
+      const lvl = e.target.closest("[data-dlg-lvl]");
+      if (lvl) {
+        activeLevel = lvl.dataset.dlgLvl;
+        document.querySelectorAll("[data-dlg-lvl]").forEach((b) =>
+          b.setAttribute("aria-pressed", String(b === lvl)));
+        applyFilter();
+        return;
+      }
+      const addRef = e.target.closest("[data-add-ref]");
+      if (addRef && typeof DeckMenu !== "undefined") {
+        DeckMenu.open(addRef, { ref: addRef.dataset.addRef }, { reserved: RESERVED_DECKS });
+        return;
+      }
       const h = e.target.closest("[data-dlg-hide]");
       if (h) {
         const lines = h.closest(".dlg-card")?.querySelector(".dlg-lines");
@@ -222,5 +434,5 @@ const Dialogues = (() => {
     });
   }
 
-  return { html, wire, stop };
+  return { html, wire, stop, playLine, coverage, refreshCoverage, applyFilter };
 })();

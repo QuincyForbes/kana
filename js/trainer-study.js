@@ -148,7 +148,7 @@ const StudyView = (() => {
       sections.push({ id: "dialogues", label: "Mini-dialogues", group: "Reading" });
       nav += `<a href="#dialogues">${nn} Mini-dialogues</a>`;
       out += section("dialogues", nn, "かいわ",
-        `Mini-dialogues — real two-voice scenes · ${DIALOGUES.length}`,
+        `Graded mini-dialogues — comprehensible reading & listening · ${DIALOGUES.length}`,
         Dialogues.html(), false);
     }
 
@@ -245,9 +245,22 @@ const StudyView = (() => {
         if (!s.hidden) shown += any;
       });
       if (Player.btn && Player.btn.closest("section")?.hidden) Player.stop();
+      let anyDlg = 0;
       const dlgSec = $("dialogues");
       if (dlgSec) {
-        dlgSec.hidden = filtering || (focus && sec !== "dialogues");
+        const filtersEl = dlgSec.querySelector(".dlg-filters");
+        if (filtersEl) filtersEl.hidden = !!t;
+        if (t) {
+          dlgSec.querySelectorAll(".dlg-card").forEach((card) => {
+            const hit = (card.dataset.k || "").includes(t);
+            card.hidden = !hit;
+            if (hit) anyDlg++;
+          });
+          dlgSec.hidden = !anyDlg;
+        } else {
+          if (typeof Dialogues !== "undefined" && typeof Dialogues.applyFilter === "function") Dialogues.applyFilter();
+          dlgSec.hidden = sp.readable || (focus && sec !== "dialogues");
+        }
         if (dlgSec.hidden && typeof Dialogues !== "undefined") Dialogues.stop();
       }
       document.querySelectorAll("#charts section").forEach((s) => {
@@ -255,8 +268,11 @@ const StudyView = (() => {
         s.hidden = (sp.readable && !t) || (focus && s.id !== sec);
       });
       const cur = sections.find((x) => x.id === sec);
-      $("count").textContent = t ? `${shown} of ${total}` : sp.readable ? `${shown} readable of ${total}` : focus ? cur.label : `${total} items`;
-      $("empty").hidden = !filtering || shown > 0;
+      const totalHits = shown + anyDlg;
+      $("count").textContent = t
+        ? `${shown} of ${total}${anyDlg ? ` · ${anyDlg} scene${anyDlg === 1 ? "" : "s"}` : ""}`
+        : sp.readable ? `${shown} readable of ${total}` : focus ? cur.label : `${total} items`;
+      $("empty").hidden = !filtering || totalHits > 0;
       $("empty").textContent = t ? "No phrases match — the kana charts below stay put for reference."
         : "Nothing you can read yet — learn some hiragana in the Quiz and phrases made from it appear here.";
       $("qsec").disabled = filtering;
@@ -284,6 +300,9 @@ const StudyView = (() => {
         const p = Srs.record(el.dataset.cid);
         el.classList.toggle("kn", !!p && p.b >= 1);
       });
+      if (typeof Dialogues !== "undefined" && typeof Dialogues.refreshCoverage === "function") {
+        Dialogues.refreshCoverage();
+      }
       if (sp.readable) apply();
     }
     const syncToggles = () => {
@@ -312,6 +331,7 @@ const StudyView = (() => {
       });
     });
     api.refresh = refresh;
+    api.refreshFade = refresh;
     on("out", "click", (e) => {
       const m = e.target.closest("button.meaning");
       if (!m) return;
@@ -447,6 +467,6 @@ const StudyView = (() => {
     setSec(store.get(KEYS.studySec) || "all"); /* returning users land where they left off */
   }
 
-  const api = { render, wire, current: () => sec, refresh() {} };
+  const api = { render, wire, current: () => sec, refresh() {}, refreshFade() {} };
   return api;
 })();

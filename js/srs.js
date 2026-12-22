@@ -92,6 +92,8 @@ function memoryOf(p) {
 
 const normalizeGrade = (grade) => (typeof grade === "number" && Number.isFinite(grade)
   ? Math.min(4, Math.max(1, Math.round(grade))) : (grade ? 3 : 1));
+const clampRetention = (r) => (typeof r === "number" && Number.isFinite(r)
+  ? Math.min(0.97, Math.max(0.75, r)) : CONFIG.retention);
 
 /* One grade step: returns the card's next record without touching storage.
    Records carry {b: level, d: due-ms, s: seen, l: lapses, st: stability,
@@ -99,8 +101,9 @@ const normalizeGrade = (grade) => (typeof grade === "number" && Number.isFinite(
    learnedToday: this first grade follows an introduction earlier in the
    session — the card was learned today, not known on sight — so a hit
    brings it back tomorrow rather than at FSRS's four-day opening gap.      */
-function nextRecord(p, grade, now, learnedToday = false) {
+function nextRecord(p, grade, now = Date.now(), learnedToday = false, retention = CONFIG.retention) {
   const g = normalizeGrade(grade);
+  const ret = clampRetention(retention);
   const good = g > 1;
   const n = { b: 0, d: 0, s: 0, l: 0, ...(p || {}) };
   delete n.e; /* the pre-FSRS ease factor */
@@ -130,7 +133,7 @@ function nextRecord(p, grade, now, learnedToday = false) {
   n.lr = now;
   if (good) {
     n.iv = !p && learnedToday && g <= 3 ? 1
-      : Math.min(CONFIG.maxIntervalDays, Math.max(1, Math.round(FSRS.interval(n.st))));
+      : Math.min(CONFIG.maxIntervalDays, Math.max(1, Math.round(FSRS.interval(n.st, ret))));
     n.d = now + n.iv * DAY;
   } else {
     /* relearn it this session; the shrunken stability sets what follows */
@@ -147,12 +150,12 @@ function nextRecord(p, grade, now, learnedToday = false) {
    scheduled reviews: a hit can't promote a card ahead of its due date and
    an unseen card stays unseen. A miss on a card you've met still counts.
    Returns the record to keep — the same object when nothing changes.       */
-function practiceRecord(p, grade, now) {
+function practiceRecord(p, grade, now = Date.now(), retention = CONFIG.retention) {
   const g = normalizeGrade(grade);
   const good = g > 1;
   const relearning = !!p && (p.iv === 0 || (p.iv === undefined && p.b === 0));
   if (!p || (good && !relearning && p.d > now)) return p;
-  return nextRecord(p, g, now);
+  return nextRecord(p, g, now, false, retention);
 }
 
 /* Keep only well-formed records from untrusted input (an imported file, or
@@ -174,6 +177,8 @@ function cleanProg(raw) {
     } else if (num(r.e)) {
       rec.e = Math.min(3.5, Math.max(1.3, r.e));
     }
+    if (num(r.rt) && r.rt > 0) rec.rt = Math.min(60000, Math.max(100, Math.round(r.rt)));
+    if (num(r.rtc) && r.rtc >= 1) rec.rtc = Math.min(100000, Math.max(1, Math.round(r.rtc)));
     out[id] = rec;
   }
   return out;
@@ -232,4 +237,58 @@ function migrateIds(prog, map) {
     if (to === id || !Object.hasOwn(prog, to)) out[to] = rec;
   }
   return [out, changed];
+}
+
+/* Multi-device backup merge helpers (pure, null-prototype outputs) */
+function mergeProg(base, incoming) {
+  const a = cleanProg(base) || Object.create(null);
+  const b = cleanProg(incoming) || Object.create(null);
+  const out = Object.create(null);
+  for (const id of new Set([...Object.keys(a), ...Object.keys(b)])) {
+    const ra = a[id], rb = b[id];
+    if (!ra) { out[id] = { ...rb }; continue; }
+    if (!rb) { out[id] = { ...ra }; continue; }
+    const la = Number.isFinite(ra.lr) ? ra.lr : 0;
+    const lb = Number.isFinite(rb.lr) ? rb.lr : 0;
+    const pickB = lb > la || (lb === la && (rb.s || 0) > (ra.s || 0));
+    out[id] = { ...(pickB ? rb : ra) };
+  }
+  return out;
+}
+
+function mergeDays(a, b) {
+  const ca = cleanDays(a), cb = cleanDays(b);
+  const out = Object.create(null);
+  for (const d of new Set([...Object.keys(ca), ...Object.keys(cb)])) {
+    const n = Math.max(ca[d] || 0, cb[d] || 0);
+    if (n > 0) out[d] = n;
+  }
+  return out;
+}
+
+function mergeNotes(a, b) {
+  const ca = cleanNotes(a), cb = cleanNotes(b);
+  const out = Object.create(null);
+  for (const [k, v] of Object.entries(ca)) out[k] = v;
+  for (const [k, v] of Object.entries(cb)) out[k] = v;
+  return out;
+}
+
+function cleanSuspend(raw) {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const v of raw) {
+    if (typeof v !== "string") continue;
+    const t = v.trim();
+    if (t && !seen.has(t)) { seen.add(t); out.push(t); }
+  }
+  return out;
+}
+
+function cleanBury(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { day: "", ids: [] };
+  const day = typeof raw.day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(raw.day) ? raw.day : "";
+  if (!day) return { day: "", ids: [] };
+  return { day, ids: cleanSuspend(raw.ids) };
 }

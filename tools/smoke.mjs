@@ -115,6 +115,7 @@ try {
   check(await page.locator('.deckmenu').count() === 0 && await page.locator('#detail-modal[open]').count() === 1
     && await page.evaluate(() => Decks.get('Words').cards.length) === 1, 'an example word goes into a new deck; Escape closes the menu, not the modal');
   await page.click('#detail-close');
+  check(await page.locator('#pitch-drill').count() === 1 && await page.evaluate(() => typeof PITCH !== 'undefined' && Object.keys(PITCH).length > 80), 'guide loads pitch data and HVPT pitch ear-trainer');
 
   /* ---- trainer: grade, undo, typed answers, view switches ---- */
   await open('trainer.html#quiz');
@@ -151,7 +152,7 @@ try {
   await page.keyboard.press('1');
   await page.selectOption('#qmode', 'mixed');
   await page.keyboard.press('1');
-  check(await page.evaluate(() => !QuizSession.state.current || ['flip', 'type', 'listen', 'match', 'hear', 'cloze'].includes(QuizSession.state.mode)), 'mixed mode settles on a concrete format for each card');
+  check(await page.evaluate(() => !QuizSession.state.current || ['flip', 'type', 'listen', 'match', 'hear', 'cloze', 'build'].includes(QuizSession.state.mode)), 'mixed mode settles on a concrete format for each card');
   await page.selectOption('#qmode', 'flip');
 
   /* Study: romaji fades under characters you have learned; Readable now filters */
@@ -200,6 +201,7 @@ try {
     && await page.locator('#qdeck option', { hasText: 'Picked' }).count() === 1, 'a phrase is collected into a new deck from Study, and the quiz can pick it');
   await page.click('#tab-progress');
   check(await page.locator('#pstats .ptotals').isVisible() && await page.locator('#pbars .pdeck').count() > 20, 'progress view renders totals and decks');
+  check(await page.locator('#qret').count() === 1 && await page.locator('#qmerge').count() === 1 && await page.locator('#pslow').count() === 1 && await page.locator('#kbd-modal').count() === 1, 'trainer renders retention, merge backup, slowest-known list, and shortcuts modal');
 
   /* ---- sprint starts and stops ---- */
   await page.click('#tab-quiz');

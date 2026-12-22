@@ -5,8 +5,8 @@ Two self-contained, offline-friendly HTML apps for learning hiragana and katakan
 ## Pages
 
 - **[index.html](index.html)** — landing page linking the apps; returning learners see what's due, what's known and their streak.
-- **[guide.html](guide.html)** — the learning guide: interactive gojūon chart with per-character mnemonics, stroke order and tracing, look-alike pairs (シ/ツ/ン/ソ, …), the four modifier rules (dakuten, handakuten, small ゃゅょ, small っ / ー), starter grammar with an interactive conjugation drill, a pronunciation section (mora timing, vowel devoicing, pitch accent) with a minimal-pair listening drill, and audio throughout. Practice itself lives in the trainer; the chart shades each square from your quiz record.
-- **[trainer.html](trainer.html)** — the practice app: survival phrases split one kana per box (with optional natural kanji + furigana and Tokyo pitch contours), 4 two-voice mini-dialogues with comprehension checks, 30 survival kanji, single-script and combined kana charts, and a spaced-repetition quiz with separate decks for hiragana, katakana, combos, phrases, kanji and decks you build yourself. New cards are introduced before they are tested. Modes: flip, type the romaji/kana/kanji, listen & type, match ひらがな ↔ カタカナ, listen & pick the kana, fill-in-the-particle **Cloze**, and a mixed mode that varies the format with how well a card is known, plus a 60-second sprint, optional 4-grade FSRS (Again / Hard / Good / Easy), vary-fonts practice, and personal per-card memory notes. A **Speak** tab does shadowing with optional auto-loop: hear a phrase, say it along with the voice, record yourself and compare. Study can fade the romaji under characters you have learned and show only the phrases you can already read. Progress saves to `localStorage`; export/import as JSON under **Backup & reset** on the Quiz tab.
+- **[guide.html](guide.html)** — the learning guide: interactive gojūon chart with per-character mnemonics, KanjiVG stroke-order coaching, guided tracing and **Draw from Memory**, look-alike pairs (シ/ツ/ン/ソ, …), the four modifier rules (dakuten, handakuten, small ゃゅょ, small っ / ー), starter grammar with an interactive rule-based conjugation drill (ichidan, godan, deceptive `-る`, irregulars, `い`/`な` adjectives, category filters, hints and weak-form tracking), a pronunciation section (mora timing, vowel devoicing, pitch accent) with an active **HVPT pitch ear-trainer** and **mixed-rate minimal-pair** listening drill, and audio throughout. Practice itself lives in the trainer; the chart shades each square from your quiz record.
+- **[trainer.html](trainer.html)** — the practice app: survival phrases split one kana per box (with optional natural kanji + furigana and Tokyo pitch contours), **10 graded two-voice mini-dialogues** (Levels 1–3) with live comprehension coverage and checks, 30 survival kanji, single-script and combined kana charts, and a spaced-repetition quiz with separate decks for hiragana, katakana, combos, phrases, kanji and decks you build yourself. New cards are introduced before they are tested. Modes: flip, type the romaji/kana/kanji, listen & type, match ひらがな ↔ カタカナ, listen & pick the kana, fill-in-the-particle **Cloze**, **Build the sentence** word-tile assembly, and a mixed mode that varies the format with how well a card is known, plus a 60-second sprint, optional 4-grade FSRS (Again / Hard / Good / Easy), configurable desired retention and daily review cap, bury / sibling bury / suspend, response-time fluency tracking, vary-fonts practice, personal per-card memory notes, and a `?` keyboard-shortcut modal. A **Speak** tab does SRS-aware phrase shadowing (with auto-loop and 0.75× / 1.0× / 1.15× playback speeds) and **simultaneous dialogue shadowing**: hear a phrase or full dialogue, say it along with the voice, record yourself and compare. Study can fade the romaji under characters you have learned and show only the phrases you can already read. Progress saves to `localStorage`; export, replace-import, or **Merge** multi-device JSON backups under **Backup & reset** on the Quiz tab.
 - **[mnemonics.html](mnemonics.html)** — printable sheet: all 92 characters with both scripts' memory hooks, print-formatted.
 
 Every page shares one header (page links and a light/dark toggle). The theme follows the system setting until you pick one; the choice is remembered per browser. The site is installable and works offline — see [Offline](#offline).
@@ -40,8 +40,8 @@ js/trainer-romaji.js    answer checking, number readings — pure
 js/trainer-cards.js     CARDS (in the order they are introduced), built-in decks, deck membership
 js/trainer-session.js   Srs + QuizSession: the quiz engine, no DOM
 js/trainer-ui.js        DOM helpers, speech, play-all
-js/dialogues.js         mini-dialogues (two-voice scenes + comprehension checks)
-js/trainer-panels.js    Backup & reset, My decks (CSV), and Offline audio panels
+js/dialogues.js         10 graded mini-dialogues (Levels 1–3, coverage, two-voice scenes + checks)
+js/trainer-panels.js    Backup & reset (export/import/merge), My decks (CSV + Obsidian MD), Offline audio
 js/trainer-study.js / trainer-quiz.js / trainer-shadow.js / trainer-progress.js   the four views
 js/trainer.js           view switching + start-up
 
@@ -56,13 +56,14 @@ No build step and no modules — plain scripts loaded in order, sharing globals.
 
 ## Scheduling
 
-The trainer schedules with **FSRS-4.5** (default parameters). Each card carries a *stability* — the number of days until recall is expected to fall to 90% — and a *difficulty* from 1 to 10; every review updates both, and the next review is timed for 90% retention, capped at a year. By default the two grades map to FSRS's Again and Good; enable **4-grade FSRS** under Options for Again / Hard / Good / Easy buttons with interval previews.
+The trainer schedules with **FSRS-4.5** (default parameters). Each card carries a *stability* — the number of days until recall is expected to fall to 90% — and a *difficulty* from 1 to 10; every review updates both, and the next review is timed for your chosen **desired retention** (default 90%; switch to 85% for a lighter load or 95% for intensive recall under Options), capped at a year. By default the two grades map to FSRS's Again and Good; enable **4-grade FSRS** under Options for Again / Hard / Good / Easy buttons with interval previews.
 
 - **Learn, then test.** A card you have never seen is shown in full first — glyph, reading, meaning, memory hook, audio — and asked a few cards later. A hit on that first question brings it back tomorrow (then 7, 25, 79 days). "I already know this" skips the introduction and grades it as known on sight: 4, 15, 49, 146 days. A card that starts with a miss: 1, 2, 6, 16, 39. Switch introductions off under Options.
 - **New cards arrive in a fixed order:** all of hiragana, then katakana, then phrases and kanji — so "All decks" follows the guide's own advice.
 - A miss comes back within minutes in the same session; what follows is set by the (now smaller) stability.
 - A card counts as **known** once its next review is three weeks or more away. The six dots on a card show the same thing as a level.
-- **New cards are limited per day** (default 10), counted when a card is first graded — reloading or switching tabs never spends the allowance. "Learn 5 more" on the done screen goes past it on request.
+- **Daily allowances & card controls.** New cards are limited per day (default 10), counted when a card is first graded — reloading or switching tabs never spends the allowance ("Learn 5 more" goes past it on request). An optional **Max reviews / day** cap limits scheduled due reviews while always keeping intra-session relearning cards active ("Review 10 more" unlocks extra reviews). You can **bury** a card until tomorrow (shortcut `b`), auto-bury its opposite-script twin (**bury counterpart for today**), or permanently **suspend** / unsuspend cards from Progress.
+- **Response-time fluency.** Recalled cards track an exponential moving average of response time (`rt`), surfacing slow-but-correct cards under **Slowest known** on Progress with a one-tap fluency drill, alongside leech indicators (`≥ 5` lapses).
 - **Retrieval gets harder as a card settles.** **Mixed** mode asks a new card by recognition (pick the kana), then by sound (hear it, pick the kana), then from memory (type it) and by ear alone (listen & type); phrases move from flip to typed to listening. The same card is never asked in the same format twice running. A fixed mode keeps one format throughout.
 - **Your slips are remembered.** A wrong pick in a choice question is stored as "you answered X for Y". Those pairs become the distractors for that character, fill the **Your mix-ups** deck, and are listed on Progress with a one-tap drill (match format, practice grading). Look-alikes are contrasted in reviews rather than separated: new cards are introduced in chart order (row by row), then reviews are shuffled across everything due.
 - **Reading comes from what you have learned.** A character counts as learned once it has been answered right once. Study fades the romaji under learned characters (hover, or tap the meaning, to peek) and **Readable now** shows only phrases made entirely of learned characters. **Speak** draws from the same phrases.
@@ -75,7 +76,7 @@ Records written by the older fixed-interval scheduler convert on their next revi
 Besides the built-in decks, a learner can build their own as they go (`js/decks.js`, stored under `kanaTrainerCustom.v1`). A deck holds two kinds of thing:
 
 - **collected cards** — tap ＋ beside a phrase or kanji in Study, ＋ Add to a deck under a quiz card, or ＋ deck on a character in the guide. The card is referenced, not copied: it keeps its single progress record and simply shows up in the deck too. "Save as a deck" on the Progress tab does the same for the cards that keep tripping you.
-- **its own cards** — `{front, reading, meaning}`, added from the guide's example words (＋ beside each) or in bulk as CSV in the trainer's My decks panel.
+- **its own cards** — `{front, reading, meaning}`, added from the guide's example words (＋ beside each) or in bulk as CSV or **Obsidian Spaced Repetition Markdown** (`front :: reading — meaning` / `front ::: back`, with clean `#flashcards/jp/custom/<slug>` export) in the trainer's My decks panel.
 
 ## Card ids
 
@@ -119,10 +120,12 @@ The first four load the app's DOM-free scripts through `tools/load-app.mjs` and 
 
 | Key | Holds |
 |---|---|
-| `kanaTrainerProgress.v1` | SRS record per card id: `{b: level, d: due-ms, s: seen, l: lapses, st: stability, df: difficulty, lr: last-review-ms, iv: interval-days}` |
-| `kanaTrainerSettings.v1` | quiz settings (`deck`, `dir`, `mode`, `newn`, `speak`, `learn`, `fonts`, `kanji`, `fourGrade`) |
+| `kanaTrainerProgress.v1` | SRS record per card id: `{b: level, d: due-ms, s: seen, l: lapses, st: stability, df: difficulty, lr: last-review-ms, iv: interval-days, rt?: ms, rtc?: count}` |
+| `kanaTrainerSettings.v1` | quiz settings (`deck`, `dir`, `mode`, `newn`, `retention`, `maxRev`, `speak`, `learn`, `fonts`, `kanji`, `fourGrade`, `sibBury`) |
 | `kanaTrainerDays.v1` | reviews per day `{"YYYY-MM-DD": n}` — streak and heatmap |
 | `kanaTrainerNewDay.v1` | new cards introduced today `{day, n}` |
+| `kanaTrainerBury.v1` | cards buried for today `{day, ids: [card id]}` |
+| `kanaTrainerSuspend.v1` | permanently suspended card ids `[card id]` |
 | `kanaTrainerCustom.v1` | personal decks `[{name, cards: [{f, r, m}], refs: [card id]}]` |
 | `kanaTrainerYou.v1` | name / country / job for the personalised intro phrases |
 | `kanaTrainerSprint.v1` | best 60s sprint score per deck |
@@ -135,6 +138,7 @@ The first four load the app's DOM-free scripts through `tools/load-app.mjs` and 
 | `kanaOfflineAudio.v1` | which voices were saved for offline use |
 | `kanaGuidePanel.v1` | last guide panel |
 | `kanaGuideMode.v1` | guide script display mode (`both` / `hira` / `kata`) |
+| `kanaGuideConj.v1` | conjugation drill weak-form weights `{"base|target": weight}` |
 | `kanaVoice.v1`, `kanaGuideAudio.v1` | voice (`f`/`m`) and shared audio prefs `{slow, rand}` |
 | `kanaTheme.v1` | `light` / `dark`; absent = follow the system |
 

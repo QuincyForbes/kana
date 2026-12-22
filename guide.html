@@ -15,13 +15,13 @@
 <meta name="theme-color" content="#F2F3EE" data-light="#F2F3EE" data-dark="#141814">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<script src="js/theme.js?v=32"></script>
+<script src="js/theme.js?v=33"></script>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cstyle%3Etext%7Bfill:%231B221E%7D@media(prefers-color-scheme:dark)%7Btext%7Bfill:%23E7ECE7%7D%7D%3C/style%3E%3Ctext y='.9em' font-size='85'%3Eあ%3C/text%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Zen+Old+Mincho:wght@400;600;900&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/guide.css?v=32">
-<link rel="stylesheet" href="css/site.css?v=32">
+<link rel="stylesheet" href="css/guide.css?v=33">
+<link rel="stylesheet" href="css/site.css?v=33">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -327,15 +327,29 @@
   <div class="pcard key conjbox">
     <p class="tag">Practice</p>
     <h3>Conjugation drill</h3>
-    <p>Type the polite form in romaji or hiragana and press Enter — verbs (<span lang="ja">ます</span>) and <span lang="ja">い</span>/<span lang="ja">な</span> adjectives.</p>
+    <p>Type the target form in romaji, hiragana, or kanji and press Enter — verbs (ichidan, godan, deceptive <span lang="ja">-る</span>, irregulars) and <span lang="ja">い</span>/<span lang="ja">な</span> adjectives.</p>
+    <div class="conj-filters" id="conj-filters" role="group" aria-label="Filter conjugation forms">
+      <button type="button" class="cchip" data-conj-filter="all" aria-pressed="true">All</button>
+      <button type="button" class="cchip" data-conj-filter="polite" aria-pressed="false">Polite <span lang="ja">ます</span></button>
+      <button type="button" class="cchip" data-conj-filter="te" aria-pressed="false"><span lang="ja">て</span>-form</button>
+      <button type="button" class="cchip" data-conj-filter="plain" aria-pressed="false">Plain &amp; <span lang="ja">ない</span></button>
+      <button type="button" class="cchip" data-conj-filter="adj" aria-pressed="false">Adjectives</button>
+      <button type="button" class="cchip" data-conj-filter="exc" aria-pressed="false">Exceptions</button>
+    </div>
     <p class="conj-q" id="conj-q"></p>
     <div class="conj-row">
       <input id="conj-in" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="tabemashita" aria-label="Conjugated form">
       <button class="pairplay" id="conj-check" type="button">Check</button>
+      <button class="pairplay" id="conj-hint" type="button" aria-expanded="false" aria-controls="conj-hint-box">Hint</button>
       <button class="pairplay" id="conj-skip" type="button">Skip</button>
       <span class="pairscore" id="conj-score"></span>
     </div>
+    <p class="conj-hint" id="conj-hint-box" role="note" hidden></p>
     <p class="pairverdict" id="conj-verdict" aria-live="polite"></p>
+    <div class="conj-weak" id="conj-weak" hidden>
+      <span id="conj-weak-text"></span>
+      <button class="conj-reset" id="conj-reset" type="button">Reset</button>
+    </div>
   </div>
 
   <p class="sub" style="margin-top:20px">Drill all of these: open the trainer's <a href="trainer.html#quiz/Basic%20grammar">Basic grammar</a> or <a href="trainer.html#quiz/Sentence%20structure">Sentence structure</a> deck. For the full grammar road, see the <a href="#/plan">Plan panel's "after kana" links</a>.</p>
@@ -412,14 +426,32 @@
       <p>Don't drill this yet. But know it exists, so you're listening for it from the start rather than discovering it in a year and having to relearn vocabulary you've been saying flat.</p>
     </div>
 
-    <div class="pcard key">
-      <p class="tag">Test your ear</p>
+    <div class="pcard key pitchbox" id="pitch-drill">
+      <p class="tag">Ear trainer · HVPT</p>
+      <h3>Hear the pitch pattern</h3>
+      <p>Listen across both voices and varied speeds — does pitch drop right after mora 1, rise then drop, or stay flat? Pick a pattern (or press <kbd>1</kbd> / <kbd>2</kbd> / <kbd>3</kbd>, <kbd>R</kbd> to replay).</p>
+      <div class="pitch-btns" id="pitch-choices" role="group" aria-label="Pitch accent patterns">
+        <button type="button" data-pitch="head"><span class="pbtn-k">1</span><b>Head-high (1)</b><em>atamadaka · H↓L L…</em></button>
+        <button type="button" data-pitch="mid"><span class="pbtn-k">2</span><b>Mid / Tail-high (2+)</b><em>nakadaka · L H↓L…</em></button>
+        <button type="button" data-pitch="flat"><span class="pbtn-k">3</span><b>Flat / Heiban (0)</b><em>unaccented · L H H…</em></button>
+      </div>
+      <div class="pitch-contour" id="pitch-contour" aria-live="polite"></div>
+      <p class="pairverdict" id="pitch-verdict" aria-live="polite"></p>
+      <div class="pairrow">
+        <button class="pairplay" id="pitch-play" type="button">▶ play a word</button>
+        <span class="pairscore" id="pitch-score"></span>
+      </div>
+    </div>
+
+    <div class="pcard key" id="pair-drill">
+      <p class="tag">Test your ear · HVPT</p>
       <h3>Hear the difference</h3>
-      <p>One of two words plays — <b>length is the only difference</b>. Tap what you heard (or press <kbd>1</kbd> / <kbd>2</kbd>, <kbd>R</kbd> to replay). After answering, tap either word to compare them.</p>
+      <p>One of two words plays across randomized voices (Nanami &amp; Keita) — <b>length is the only difference</b>. Tap what you heard (or press <kbd>1</kbd> / <kbd>2</kbd>, <kbd>R</kbd> to replay). After answering, tap either word to compare them.</p>
       <div class="pairbtns" id="pair-choices"></div>
       <p class="pairverdict" id="pair-verdict" aria-live="polite"></p>
       <div class="pairrow">
         <button class="pairplay" id="pair-play" type="button">▶ play a word</button>
+        <label class="pair-opt"><input type="checkbox" id="pair-vary" checked> Vary speed (0.8× / 1.0× / 1.2×)</label>
         <span class="pairscore" id="pair-score"></span>
       </div>
     </div>
@@ -494,16 +526,17 @@
 
 </div>
 
-<script src="js/site.js?v=32"></script>
-<script src="js/store.js?v=32"></script>
-<script src="js/decks.js?v=32"></script>
-<script src="js/srs.js?v=32"></script>
-<script src="js/kana-data.js?v=32"></script>
-<script src="js/guide-data.js?v=32"></script>
-<script src="js/guide-shapes.js?v=32"></script>
-<script src="js/strokes.js?v=32"></script>
-<script src="js/guide-words.js?v=32"></script>
-<script src="js/guide-conj.js?v=32"></script>
-<script src="js/guide.js?v=32"></script>
+<script src="js/site.js?v=33"></script>
+<script src="js/store.js?v=33"></script>
+<script src="js/decks.js?v=33"></script>
+<script src="js/srs.js?v=33"></script>
+<script src="js/kana-data.js?v=33"></script>
+<script src="js/guide-data.js?v=33"></script>
+<script src="js/guide-shapes.js?v=33"></script>
+<script src="js/strokes.js?v=33"></script>
+<script src="js/guide-words.js?v=33"></script>
+<script src="js/guide-conj.js?v=33"></script>
+<script src="js/pitch-data.js?v=33"></script>
+<script src="js/guide.js?v=33"></script>
 </body>
 </html>

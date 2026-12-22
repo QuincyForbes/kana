@@ -40,12 +40,60 @@ const QuizPanels = (() => {
     return out;
   };
 
+  const parseBackupFile = (t) => {
+    let j = null;
+    try { j = JSON.parse(t); } catch {}
+    const validVersion = j && typeof j === "object" && !Array.isArray(j)
+      && Number.isInteger(j.v) && j.v >= 1 && j.v <= 7;
+    const rawProgKeys = validVersion && j.prog && typeof j.prog === "object" && !Array.isArray(j.prog)
+      ? Object.keys(j.prog).length : 0;
+    const prog = validVersion ? cleanProg(j.prog) : null;
+    if (!prog || (rawProgKeys > 0 && Object.keys(prog).length === 0)) return null;
+    const decks = Array.isArray(j.custom) ? cleanDecks(j.custom, RESERVED_DECKS) : null;
+    const n = Object.keys(prog).length;
+    const what = `${n} card record${n === 1 ? "" : "s"}`
+      + (decks ? ` and ${decks.length} custom deck${decks.length === 1 ? "" : "s"}` : "");
+    return { j, prog, decks, what };
+  };
+
+  const mergeDecks = (base, incoming) => {
+    const out = (base || []).map((d) => ({
+      name: d.name,
+      cards: (d.cards || []).map((c) => ({ f: c.f, r: c.r || "", m: c.m || "" })),
+      refs: [...(d.refs || [])],
+    }));
+    const byName = new Map(out.map((d) => [d.name, d]));
+    for (const inc of incoming || []) {
+      const ex = byName.get(inc.name);
+      if (!ex) {
+        const copy = {
+          name: inc.name,
+          cards: (inc.cards || []).map((c) => ({ f: c.f, r: c.r || "", m: c.m || "" })),
+          refs: [...(inc.refs || [])],
+        };
+        out.push(copy);
+        byName.set(copy.name, copy);
+      } else {
+        const seenCards = new Set(ex.cards.map((c) => `${c.f}\0${c.m}`));
+        for (const c of inc.cards || []) {
+          const key = `${c.f}\0${c.m}`;
+          if (!seenCards.has(key)) {
+            seenCards.add(key);
+            ex.cards.push({ f: c.f, r: c.r || "", m: c.m || "" });
+          }
+        }
+        ex.refs = [...new Set([...ex.refs, ...(inc.refs || [])])];
+      }
+    }
+    return out;
+  };
+
   function wire({ onReset, onImport, onDecksChange }) {
     /* ---- Backup & reset ---- */
     showBackupDate();
     on("qexport", "click", () => {
       const payload = {
-        v: 6,
+        v: 7,
         when: new Date().toISOString(),
         prog: Srs.all(),
         custom: Custom.decks,
@@ -53,6 +101,7 @@ const QuizPanels = (() => {
         days: Srs.days(),
         you: store.getObj(KEYS.you),
         notes: cleanNotes(store.get(KEYS.notes)),
+        suspend: cleanSuspend(store.get(KEYS.suspend)),
         sprint: store.getObj(KEYS.sprint),
         settings: store.getObj(KEYS.settings),
         study: store.getObj(KEYS.study),
@@ -77,21 +126,12 @@ const QuizPanels = (() => {
       f.text().then((t) => {
         /* validate everything first — nothing is touched until the file
            has parsed, checked out, and the learner has agreed to replace   */
-        let j = null;
-        try { j = JSON.parse(t); } catch {}
-        const validVersion = j && typeof j === "object" && !Array.isArray(j)
-          && Number.isInteger(j.v) && j.v >= 1 && j.v <= 6;
-        const rawProgKeys = validVersion && j.prog && typeof j.prog === "object" && !Array.isArray(j.prog)
-          ? Object.keys(j.prog).length : 0;
-        const prog = validVersion ? cleanProg(j.prog) : null;
-        if (!prog || (rawProgKeys > 0 && Object.keys(prog).length === 0)) {
+        const parsed = parseBackupFile(t);
+        if (!parsed) {
           alert("That file isn't a Kana Trainer export — nothing was changed.");
           return;
         }
-        const decks = Array.isArray(j.custom) ? cleanDecks(j.custom, RESERVED_DECKS) : null;
-        const n = Object.keys(prog).length;
-        const what = `${n} card record${n === 1 ? "" : "s"}`
-          + (decks ? ` and ${decks.length} custom deck${decks.length === 1 ? "" : "s"}` : "");
+        const { j, prog, decks, what } = parsed;
         const hasExisting = Object.keys(Srs.all()).length
           || Custom.decks.length
           || Object.keys(cleanNotes(store.get(KEYS.notes))).length
@@ -107,6 +147,9 @@ const QuizPanels = (() => {
         }
         Srs.replace(prog);
         if (j.confuse) Confuse.replace(j.confuse); else Confuse.reset();
+        if (typeof Suspend !== "undefined") {
+          if (Array.isArray(j.suspend)) Suspend.replace(j.suspend); else Suspend.reset();
+        }
         store.set(KEYS.days, j.days ? cleanDays(j.days) : {});
         store.set(KEYS.notes, j.notes ? cleanNotes(j.notes) : {});
         store.set(KEYS.sprint, cleanSprint(j.sprint));
@@ -121,9 +164,11 @@ const QuizPanels = (() => {
           const patch = {};
           if (typeof j.settings.deck === "string" && (QuizSession.isDeck(j.settings.deck) || (decks && decks.some((x) => x.name === j.settings.deck)))) patch.deck = j.settings.deck;
           if (["jp", "en", "mix"].includes(j.settings.dir)) patch.dir = j.settings.dir;
-          if (["flip", "type", "listen", "match", "hear", "cloze", "mixed"].includes(j.settings.mode)) patch.mode = j.settings.mode;
+          if (["flip", "type", "listen", "match", "hear", "cloze", "mixed", "build"].includes(j.settings.mode)) patch.mode = j.settings.mode;
           if (Number.isFinite(j.settings.newn)) patch.newn = Math.min(50, Math.max(0, Math.round(j.settings.newn)));
-          for (const b of ["speak", "learn", "fonts", "kanji", "fourGrade"])
+          if (Number.isFinite(j.settings.retention)) patch.retention = +Math.min(0.95, Math.max(0.80, j.settings.retention)).toFixed(2);
+          if (Number.isFinite(j.settings.maxRev)) patch.maxRev = Math.min(200, Math.max(0, Math.round(j.settings.maxRev)));
+          for (const b of ["speak", "learn", "fonts", "kanji", "fourGrade", "sibBury"])
             if (typeof j.settings[b] === "boolean") patch[b] = j.settings[b];
           QuizSession.saveSettings(patch);
         }
@@ -156,6 +201,59 @@ const QuizPanels = (() => {
       }).catch(() => alert("Couldn't read that file — try again."));
     });
 
+    const mergeBtn = $("qmerge"), mergeFile = $("qfile-merge");
+    if (mergeBtn && mergeFile) {
+      mergeBtn.addEventListener("click", () => mergeFile.click());
+      mergeFile.addEventListener("change", (e) => {
+        const f = e.target.files[0];
+        e.target.value = "";
+        if (!f) return;
+        f.text().then((t) => {
+          const parsed = parseBackupFile(t);
+          if (!parsed) {
+            alert("That file isn't a Kana Trainer export — nothing was changed.");
+            return;
+          }
+          const { j, prog, decks, what } = parsed;
+          if (!confirm(`Merge the file's ${what} with what's saved in this browser?\n\nNewer reviews win per card; daily counts, notes, suspended cards and custom decks combine.`)) return;
+          if (decks) {
+            const combined = mergeDecks(Custom.decks, decks);
+            Custom.decks = combined;
+            store.set(KEYS.custom, combined);
+          }
+          Srs.merge(prog);
+          store.set(KEYS.days, mergeDays(Srs.days(), j.days));
+          store.set(KEYS.notes, mergeNotes(store.get(KEYS.notes), j.notes));
+          if (typeof Suspend !== "undefined") {
+            const mergedSusp = cleanSuspend([...Suspend.all(), ...(Array.isArray(j.suspend) ? j.suspend : [])]);
+            Suspend.replace(mergedSusp);
+          }
+          if (j.confuse) {
+            const out = cleanConfuse(Confuse.all());
+            const inc = cleanConfuse(j.confuse);
+            for (const [r, ws] of Object.entries(inc)) {
+              for (const [w, n] of Object.entries(ws)) {
+                (out[r] ||= Object.create(null))[w] = Math.min(999, Math.max(out[r][w] || 0, n));
+              }
+            }
+            Confuse.replace(out);
+          }
+          if (j.sprint) {
+            const curSp = cleanSprint(store.getObj(KEYS.sprint));
+            const incSp = cleanSprint(j.sprint);
+            for (const [k, v] of Object.entries(incSp)) curSp[k] = Math.max(curSp[k] || 0, v);
+            store.set(KEYS.sprint, curSp);
+          }
+          if (store.ok) {
+            toast.afterReload(`Merged ${what}`);
+            return location.reload();
+          }
+          toast(`Merged ${what}`);
+          onImport();
+        }).catch(() => alert("Couldn't read that file — try again."));
+      });
+    }
+
     on("qreset", "click", () => {
       const recs = Object.keys(Srs.all()).length;
       const notes = Object.keys(cleanNotes(store.get(KEYS.notes))).length;
@@ -181,7 +279,8 @@ const QuizPanels = (() => {
             return `<li><b>${esc(d.name)}</b> · ${summary}
               <span class="mdacts">
                 <button type="button" class="minibtn" data-editdeck="${i}">edit</button>
-                <button type="button" class="minibtn" data-dldeck="${i}">download</button>
+                <button type="button" class="minibtn" data-dldeck="${i}">CSV</button>
+                <button type="button" class="minibtn" data-act="obs" data-obsdeck="${i}">Obsidian .md</button>
                 <button type="button" class="minibtn" data-deldeck="${i}">remove</button>
               </span></li>`;
           }).join("")
@@ -200,7 +299,7 @@ const QuizPanels = (() => {
       const cards = Custom.parse($("md-csv").value);
       const existing = Decks.get(name);
       if (!name || (!cards.length && !existing?.refs.length)) {
-        alert("Give the deck a name and at least one line: front, reading, meaning");
+        alert("Give the deck a name and at least one line: front, reading, meaning (or front::meaning)");
         return;
       }
       if (typeof BAD_DECK_NAMES !== "undefined" && BAD_DECK_NAMES.has(name)) { alert(`"${name}" isn't allowed — pick another name.`); return; }
@@ -209,6 +308,8 @@ const QuizPanels = (() => {
       toast.afterReload(`Saved "${name}" — ${total} card${total === 1 ? "" : "s"}`);
       Custom.upsert(name, cards);
     });
+    const mdFile = $("md-fileinput");
+    if (mdFile && mdFile.accept && !mdFile.accept.includes(".md")) mdFile.accept += ",.md";
     on("md-load", "click", () => $("md-fileinput").click());
     on("md-fileinput", "change", (e) => {
       const f = e.target.files[0];
@@ -245,6 +346,13 @@ const QuizPanels = (() => {
           $("md-count").textContent = `${d.refs.length} collected card${d.refs.length === 1 ? "" : "s"} — add lines above, or uncheck via ＋ on any card`;
         $("mydecks").open = true;
         $("md-csv").focus();
+        return;
+      }
+      const obsBtn = e.target.closest('[data-act="obs"]');
+      if (obsBtn) {
+        const idx = +obsBtn.dataset.obsdeck;
+        const d = Custom.decks[idx];
+        if (d) download(`${deckSlug(d.name)}.md`, Custom.toObsidian(d), "text/markdown");
         return;
       }
       const dl = act("dldeck");

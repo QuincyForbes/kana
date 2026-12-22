@@ -6,6 +6,8 @@
 const Progress = (() => {
   const li = (c, extra = "") =>
     `<li><span class="jp2" lang="ja">${esc(cardJp(c))}</span><span class="mn">${esc(cardGloss(c))}${extra}</span></li>`;
+  const isSusp = (c) => (typeof QuizSession !== "undefined" && QuizSession.isSuspended
+    ? QuizSession.isSuspended(c.id) : (typeof Suspend !== "undefined" && Suspend.has(c.id)));
 
   function stats() {
     const days = Srs.days();
@@ -18,6 +20,7 @@ const Progress = (() => {
     const weekBuckets = Array(7).fill(0);
     let dueNow = 0, laterToday = 0;
     CARDS.forEach((c) => {
+      if (isSusp(c)) return;
       const p = Srs.record(c.id);
       if (!p) return;
       if (isDueRecord(p, now)) { dueNow++; weekBuckets[0]++; }
@@ -58,14 +61,19 @@ const Progress = (() => {
       }
       heat += "</div>";
     }
-    let known = 0, learning = 0;
-    CARDS.forEach((c) => { const p = Srs.record(c.id); if (p) Srs.isKnown(p) ? known++ : learning++; });
+    let known = 0, learning = 0, activeTotal = 0;
+    CARDS.forEach((c) => {
+      if (isSusp(c)) return;
+      activeTotal++;
+      const p = Srs.record(c.id);
+      if (p) Srs.isKnown(p) ? known++ : learning++;
+    });
     $("pfirst").hidden = known + learning > 0;
     $("pstats").innerHTML = `
       <div class="ptotals">
         <div class="kn"><b>${known}</b><span>known</span></div>
         <div class="ln"><b>${learning}</b><span>learning</span></div>
-        <div class="nw"><b>${CARDS.length - known - learning}</b><span>unseen</span></div>
+        <div class="nw"><b>${activeTotal - known - learning}</b><span>unseen</span></div>
         <div class="st"><b>${streak}</b><span>day streak</span></div>
       </div>
       <p class="pdue"><b class="now">${dueNow}</b> due now${laterToday ? ` · <b>${laterToday}</b> later today` : ""} · <b>${dueTom}</b> tomorrow · <b>${dueWeek}</b> later this week${
@@ -83,7 +91,7 @@ const Progress = (() => {
   function render() {
     stats();
     $("pbars").innerHTML = DECK_ORDER.map((deck) => {
-      const cards = deckMembers(deck);
+      const cards = deckMembers(deck).filter((c) => !isSusp(c));
       let known = 0, learning = 0, unseen = 0;
       cards.forEach((c) => {
         const p = Srs.record(c.id);
@@ -98,9 +106,9 @@ const Progress = (() => {
       </div>`;
     }).join("");
 
-    const known = CARDS.filter((c) => Srs.isKnown(Srs.record(c.id)));
+    const known = CARDS.filter((c) => !isSusp(c) && Srs.isKnown(Srs.record(c.id)));
     const lapsed = CARDS
-      .filter((c) => { const p = Srs.record(c.id); return p && p.l >= 3 && !Srs.isKnown(p); })
+      .filter((c) => { if (isSusp(c)) return false; const p = Srs.record(c.id); return p && p.l >= 3 && !Srs.isKnown(p); })
       .sort((a, b) => Srs.record(b.id).l - Srs.record(a.id).l);
 
     $("pknown").innerHTML = known.length
@@ -109,6 +117,35 @@ const Progress = (() => {
     $("plapse").innerHTML = lapsed.length
       ? lapsed.map((c) => li(c, ` · missed ×${Srs.record(c.id).l}`)).join("")
       : `<li class="pempty">No repeat offenders. Cards land here after three misses.</li>`;
+
+    /* slowest known recalls (fluency tracking) */
+    const slowEl = $("pslow");
+    if (slowEl) {
+      const slow = QuizSession.slowKnown ? QuizSession.slowKnown(2500).slice(0, 8) : [];
+      slowEl.innerHTML = slow.length
+        ? slow.map((c) => li(c, ` · ${(Srs.record(c.id).rt / 1000).toFixed(1)}s`)).join("")
+        : `<li class="pempty">No slow recalls yet — known cards taking 2.5s+ to recall appear here.</li>`;
+      const slowBtn = $("pslowDrill");
+      if (slowBtn) {
+        slowBtn.hidden = !slow.length;
+        slowBtn.onclick = () => {
+          if (typeof Quiz !== "undefined" && Quiz.drillCards) Quiz.drillCards(slow);
+          else QuizSession.drill(slow);
+          setMode("quiz");
+        };
+      }
+    }
+
+    /* suspended cards */
+    const suspEl = $("psusp");
+    const suspWrap = $("psusp-wrap");
+    if (suspEl) {
+      const susp = QuizSession.suspended ? QuizSession.suspended() : [];
+      if (suspWrap) suspWrap.hidden = !susp.length;
+      suspEl.innerHTML = susp.length
+        ? susp.map((c) => `<li><span class="jp2" lang="ja">${esc(cardJp(c))}</span><span class="mn">${esc(cardGloss(c))}</span><button type="button" class="minibtn" data-unsusp="${esc(c.id)}">Unsuspend</button></li>`).join("")
+        : `<li class="pempty">No suspended cards.</li>`;
+    }
 
     /* the pairs you actually confuse, from the pick-the-kana questions */
     const pairs = Confuse.pairs().slice(0, 8);
@@ -149,6 +186,16 @@ const Progress = (() => {
       const b = e.target.closest("[data-quizdeck]");
       if (b) { Quiz.setDeck(b.dataset.quizdeck); setMode("quiz"); }
     });
+    if ($("psusp")) {
+      on("psusp", "click", (e) => {
+        const b = e.target.closest("[data-unsusp]");
+        if (!b) return;
+        QuizSession.unsuspend(b.dataset.unsusp);
+        render();
+        updateDueBadge();
+        toast("Card unsuspended");
+      });
+    }
   }
 
   return { render, wire };

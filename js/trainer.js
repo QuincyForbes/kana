@@ -23,7 +23,11 @@ function syncHash() {
 function updateDueBadge(){
   const now = Date.now();
   let due = 0;
-  CARDS.forEach((c) => { if (isDueRecord(Srs.record(c.id), now)) due++; });
+  CARDS.forEach((c) => {
+    if (typeof Suspend !== "undefined" && Suspend.has(c.id)) return;
+    if (typeof Bury !== "undefined" && Bury.has(c.id)) return;
+    if (isDueRecord(Srs.record(c.id), now)) due++;
+  });
   document.querySelectorAll('.tab[data-mode="quiz"]').forEach((tab) => {
     let b = tab.querySelector('.badge');
     if (!b) { b = document.createElement('i'); b.className = 'badge'; tab.appendChild(b); }
@@ -151,10 +155,20 @@ window.addEventListener("storage", (e) => {
     if (currentMode === "progress") Progress.render();
     return;
   }
+  if (e.key === KEYS.bury || e.key === KEYS.suspend) {
+    if (typeof Bury !== "undefined" && typeof Bury.reload === "function") Bury.reload();
+    if (typeof Suspend !== "undefined" && typeof Suspend.reload === "function") Suspend.reload();
+    updateDueBadge();
+    Quiz.refresh();
+    if (currentMode === "progress") Progress.render();
+    return;
+  }
   if (e.key === null) {
     Quiz.syncPrefs();
     syncAudioChecks("sh-male", "sh-rand", "sh-slow");
     if (typeof Confuse.reload === "function") Confuse.reload();
+    if (typeof Bury !== "undefined" && typeof Bury.reload === "function") Bury.reload();
+    if (typeof Suspend !== "undefined" && typeof Suspend.reload === "function") Suspend.reload();
     syncCustomDeckOrder();
     Srs.reload();
     updateDueBadge();

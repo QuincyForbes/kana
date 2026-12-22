@@ -148,6 +148,21 @@ const pruneCardOrphans = (ids) => {
       d.refs = d.refs.filter((r) => !drop.has(r));
   });
 };
+const deckSlug = (name) => String(name || "deck")
+  .toLowerCase()
+  .trim()
+  .replace(/[^a-z0-9\u3040-\u30ff\u4e00-\u9fff]+/g, "-")
+  .replace(/^-+|-+$/g, "") || "deck";
+const stripObsTags = (s) => String(s || "")
+  .replace(/(?:^|\s)#[a-zA-Z0-9_\-\/\u3040-\u30ff\u4e00-\u9fff]+/g, " ")
+  .replace(/\s+/g, " ")
+  .trim();
+const isKanaReading = (s) => /[ぁ-ゟァ-ヶ]/.test(s) && /^[ぁ-ゟァ-ヶー・\s\u3000]+$/.test(s);
+const isRomajiReading = (s) => {
+  if (!s || !/[a-zāīūēōâîûêô]/i.test(s) || !/^[a-zāīūēōâîûêô\s'-]+$/i.test(s) || /[lqvx]/i.test(s)) return false;
+  const norm = s.toLowerCase().replace(/tch/g, "ch").replace(/([kstpgdbzfjc])\1/g, "$1");
+  return /^(?:(?:sh|ch|ts|ky|gy|ny|hy|by|py|my|ry|[kstnhmyrwgzdbpfj])?[aeiouāīūēōâîûêô]|n(?![aeiouāīūēōâîûêô])|['\s-])+$/.test(norm);
+};
 const Custom = {
   get decks() { return Decks.list; },
   set decks(next) { Decks.replace(next); },
@@ -165,13 +180,38 @@ const Custom = {
     const ids = customIds(d);
     return d.cards.map((c, i) => {
       /* a kana reading (or kana front) yields romaji, enabling typed answers */
-      const rom = kanaToRomaji(c.r || c.f);
+      const rom = kanaToRomaji(c.r) || kanaToRomaji(c.f);
       return { id: ids[i], deck: d.name, type: "custom",
         front: c.f, reading: c.r || "", mean: c.m, rom: rom || "", custom: !rom };
     });
   },
   parse(text) {
-    return String(text).split(/\r?\n/).map((l) => l.trim()).filter(Boolean).map((line) => {
+    return String(text).replace(/<!--[\s\S]*?-->/g, "").split(/\r?\n/).map((l) => l.trim()).filter((line) => {
+      if (!line) return false;
+      if (/^#{1,6}\s/.test(line)) return false;
+      if (/^(?:---+|\*\*\*+|___+)$/.test(line)) return false;
+      if (/^#flashcards\b/i.test(line)) return false;
+      return true;
+    }).map((line) => {
+      if (line.includes("::") && !/^"/.test(line) && !/,\s*"/.test(line)) {
+        const m = line.match(/^([\s\S]*?):::?([\s\S]*)$/);
+        if (!m) return null;
+        const front = stripObsTags(m[1]);
+        const back = stripObsTags(m[2]);
+        if (!front) return null;
+        const dash = back.indexOf(" — ");
+        if (dash > 0) {
+          const p1 = back.slice(0, dash).trim();
+          const p2 = back.slice(dash + 3).trim();
+          if (p2 && (isKanaReading(p1) || isRomajiReading(p1))) return { f: front, r: p1, m: p2 };
+        }
+        const pm = back.match(/^(.+?)\s+\(([^)]+)\)\s*$/);
+        if (pm) {
+          const p1 = pm[1].trim(), p2 = pm[2].trim();
+          if (p2 && (isKanaReading(p1) || (!/\s/.test(p1) && isRomajiReading(p1)))) return { f: front, r: p1, m: p2 };
+        }
+        return { f: front, r: kanaToRomaji(front) || "", m: back };
+      }
       const parts = line.includes("\t") && !line.includes('"') ? line.split("\t") : splitCSVLine(line);
       const f = (parts[0] || "").trim();
       if (!f) return null;
@@ -190,6 +230,27 @@ const Custom = {
       });
     }
     return lines.join("\n");
+  },
+  toObsidian(d) {
+    const slug = deckSlug(d?.name);
+    const oneLine = (s) => String(s ?? "").replace(/\r?\n/g, " ").trim();
+    const fmt = (front, reading, meaning) => {
+      const f = oneLine(front), r = oneLine(reading), m = oneLine(meaning);
+      const showR = r && r !== f ? r : "";
+      return `${f}::${showR ? showR + " — " : ""}${m}`;
+    };
+    const lines = (d?.cards || []).map((c) => fmt(c.f, c.r, c.m));
+    if (d?.refs?.length) {
+      const want = new Set(d.refs);
+      CARDS.forEach((c) => {
+        if (!want.has(c.id)) return;
+        const r = c.type === "kanji" ? c.furi
+          : c.type === "phrase" ? spokenRom(c)
+          : c.type === "custom" ? c.reading : "";
+        lines.push(fmt(cardJp(c), r, cardGloss(c)));
+      });
+    }
+    return `#flashcards/jp/custom/${slug}\n\n` + lines.join("\n");
   },
   /* replace a deck's own cards (the CSV editor); what it has collected stays */
   upsert(name, cards) {
