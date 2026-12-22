@@ -92,6 +92,7 @@ try {
 
   /* ---- theme toggle flips and is remembered ---- */
   await open('index.html');
+  check(await page.locator('#ap-home').count() === 1, 'index.html renders Today\'s Auto-Plan card (#ap-home)');
   const before = await page.getAttribute('html', 'data-theme');
   await page.click('#themebtn');
   const after = await page.getAttribute('html', 'data-theme');
@@ -202,6 +203,7 @@ try {
   await page.click('#tab-progress');
   check(await page.locator('#pstats .ptotals').isVisible() && await page.locator('#pbars .pdeck').count() > 20, 'progress view renders totals and decks');
   check(await page.locator('#qret').count() === 1 && await page.locator('#qmerge').count() === 1 && await page.locator('#pslow').count() === 1 && await page.locator('#kbd-modal').count() === 1, 'trainer renders retention, merge backup, slowest-known list, and shortcuts modal');
+  check(await page.locator('#ap-bar').count() === 1 && await page.locator('#qpreset').count() === 1 && await page.locator('#qsync-hash').count() === 1 && await page.locator('#qlog-save').count() === 1, 'trainer renders Auto-Plan bar, optimal preset, device sync hash, and checkpoint ledger');
 
   /* ---- sprint starts and stops ---- */
   await page.click('#tab-quiz');

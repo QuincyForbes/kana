@@ -147,6 +147,10 @@ const Quiz = (() => {
     $("sprint-box").hidden = true;
     $("qsession").hidden = false;
     if (completed) {
+      if (typeof AutoPilot !== "undefined") {
+        const ap = AutoPilot.markDone("drill");
+        if (ap?.justCompleted) toast("Weakness drill done (2/4)!");
+      }
       stats();
       $("qarea").innerHTML = `<div class="qcard"><div class="qdone">
         <p><b>Sprint over — ${r.count} correct in 60 seconds.</b>${r.isBest && r.count > 0 ? " New best for this deck!" : ` Best: ${r.best}.`}</p>
@@ -190,9 +194,25 @@ const Quiz = (() => {
     Speech.stop();
     captureRT();
     const rtMs = session.rtMs;
+    const wasSprinting = S.sprinting();
+    const wasPractice = session.practice;
     S.grade(good, { rtMs });
-    if (S.sprinting()) { $("sprint-count").textContent = S.sprintCount(); resetTurn(); render(); }
-    else show();
+    if (wasSprinting) { $("sprint-count").textContent = S.sprintCount(); resetTurn(); render(); }
+    else {
+      if (typeof AutoPilot !== "undefined") {
+        if (!wasPractice) {
+          let r = AutoPilot.record("srs", 1, 10);
+          if (!r?.justCompleted && !AutoPilot.today().steps?.srs && S.stats().due === 0 && !session.current) {
+            r = AutoPilot.markDone("srs");
+          }
+          if (r?.justCompleted) toast("Daily reviews done (1/4) — click Next in Today's Plan!");
+        } else if (!session.practice) {
+          const r = AutoPilot.markDone("drill");
+          if (r?.justCompleted) toast("Weakness drill done (2/4)!");
+        }
+      }
+      show();
+    }
     updateDueBadge();
   }
 
@@ -711,6 +731,19 @@ const Quiz = (() => {
     if (btn) btn.innerHTML = n ? `Options <span class="opt-cnt">${n}</span>` : "Options";
   };
 
+  const syncPresetUI = () => {
+    const btn = $("qpreset");
+    if (!btn) return;
+    if (typeof AutoPilot === "undefined") {
+      btn.closest(".opt-preset")?.setAttribute("hidden", "");
+      return;
+    }
+    const on = !!AutoPilot.isOptimal();
+    btn.textContent = on ? "✓ Research-optimal settings active" : "Apply research-optimal settings";
+    btn.classList.toggle("active", on);
+    btn.setAttribute("aria-pressed", String(on));
+  };
+
   /* ---- keyboard shortcuts modal (?) ---- */
   let kbdLastFocus = null;
   function openKbdModal() {
@@ -791,8 +824,34 @@ const Quiz = (() => {
       if ($("qret")) $("qret").value = Number(settings.retention || 0.9).toFixed(2);
       if ($("qmaxrev")) $("qmaxrev").value = settings.maxRev || 0;
       if ($("qsib")) $("qsib").checked = !!settings.sibBury;
+      syncPresetUI();
     };
     syncSettingsUI();
+
+    if ($("qpreset")) {
+      on("qpreset", "click", () => {
+        if (typeof AutoPilot === "undefined") return;
+        AutoPilot.applyOptimal();
+        const preset = typeof AutoPilot.optimalPreset === "function"
+          ? AutoPilot.optimalPreset()
+          : {
+              mode: "mixed",
+              fourGrade: true,
+              fonts: true,
+              sibBury: true,
+              kanji: true,
+              newn: 10,
+              maxRev: 50,
+              retention: 0.9,
+            };
+        S.saveSettings({ ...store.getObj(KEYS.settings), ...preset });
+        syncSettingsUI();
+        syncPrefs();
+        if (S.sprinting()) stopSprint(false, false);
+        deal();
+        toast("Applied research-optimal settings");
+      });
+    }
 
     on("qopts-btn", "click", () => {
       const open = $("qopts").hidden;
@@ -817,6 +876,7 @@ const Quiz = (() => {
       if ($("qsib")) patch.sibBury = $("qsib").checked;
       S.saveSettings(patch);
       updateOptsBadge();
+      syncPresetUI();
     };
     const rebuildKeepingRequeued = () => {
       if (S.sprinting() || session.practice) return;
@@ -920,14 +980,15 @@ const Quiz = (() => {
     /* voice + speed prefs are global (shared with the guide), not quiz settings */
     syncAudioChecks("qvoice", "qrand", "qslow");
     updateOptsBadge();
-    on("qvoice", "change", () => { Prefs.setVoice($("qvoice").checked ? "m" : "f"); updateOptsBadge(); });
+    on("qvoice", "change", () => { Prefs.setVoice($("qvoice").checked ? "m" : "f"); updateOptsBadge(); syncPresetUI(); });
     on("qrand", "change", () => {
       Prefs.setRandVoice($("qrand").checked);
       $("qvoice").disabled = Prefs.randVoice();
       QuizPanels.showSaved();
       updateOptsBadge();
+      syncPresetUI();
     });
-    on("qslow", "change", () => { Prefs.setSlow($("qslow").checked); updateOptsBadge(); });
+    on("qslow", "change", () => { Prefs.setSlow($("qslow").checked); updateOptsBadge(); syncPresetUI(); });
 
     /* collect the card on screen into a deck of your own */
     on("qadd", "click", () => {
@@ -974,6 +1035,7 @@ const Quiz = (() => {
   function syncPrefs() {
     syncAudioChecks("qvoice", "qrand", "qslow");
     updateOptsBadge();
+    syncPresetUI();
     QuizPanels.showSaved();
   }
 

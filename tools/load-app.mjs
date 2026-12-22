@@ -8,11 +8,12 @@ import { dirname, join } from 'node:path';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
-const FILES = ['store.js', 'srs.js', 'kana-data.js', 'pitch-data.js', 'phrase-kanji.js', 'trainer-data.js', 'legacy-ids.js', 'decks.js',
+const FILES = ['store.js', 'srs.js', 'autopilot.js', 'sync.js', 'kana-data.js', 'pitch-data.js', 'phrase-kanji.js', 'trainer-data.js', 'legacy-ids.js', 'decks.js',
   'trainer-romaji.js', 'trainer-cards.js', 'trainer-session.js', 'dialogues.js'];
 const EXPORTS = ['KEYS', 'store', 'Prefs', 'esc', 'kataToHira', 'splitMorae', 'bindImeEnter', 'AudioKit',
   'CONFIG', 'ymd', 'streakOf', 'nextRecord', 'practiceRecord',
   'FSRS', 'levelOf', 'isDueRecord', 'cleanProg', 'cleanDays', 'cleanNotes', 'mergeProg', 'mergeDays', 'mergeNotes', 'cleanSuspend', 'cleanBury',
+  'AutoPilot', 'SyncKit',
   'migrateIds', 'LEGACY_IDS', 'kanaToRomaji', 'GOJU', 'DAKU', 'YOON', 'DATA', 'KANJI', 'CARDS', 'DECK_ORDER', 'RESERVED_DECKS', 'Custom',
   'TRICKY', 'EXTRA', 'DIALOGUES',
   'cleanConfuse', 'CHAR_ID', 'customIds', 'cleanDecks', 'Decks', 'deckMembers', 'checkTyped', 'spokenRom', 'answerRom', 'cardJp', 'cardGloss',

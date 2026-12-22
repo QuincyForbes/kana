@@ -285,6 +285,13 @@ const Dialogues = (() => {
     if (myRun === run) stop();
   }
 
+  function setLevel(lvl) {
+    activeLevel = ["all", "1", "2", "3"].includes(String(lvl)) ? String(lvl) : "all";
+    document.querySelectorAll("[data-dlg-lvl]").forEach((b) =>
+      b.setAttribute("aria-pressed", String(b.dataset.dlgLvl === activeLevel)));
+    applyFilter();
+  }
+
   function applyFilter() {
     document.querySelectorAll("#dialogues .dlg-card").forEach((card) => {
       const hide = activeLevel !== "all" && card.dataset.dlgLevel !== activeLevel;
@@ -324,7 +331,7 @@ const Dialogues = (() => {
         ...d.lines.flatMap(([, , jp, rom, en]) => [jp, rom, en]),
       ].join(" "));
       return `
-      <article class="dlg-card" data-dlg="${di}" data-dlg-level="${d.level}" data-k="${esc(searchText)}">
+      <article class="dlg-card" data-dlg="${esc(d.id)}" data-dlg-idx="${di}" data-dlg-level="${d.level}" data-k="${esc(searchText)}">
         <div class="dlg-head">
           <div class="dlg-titlewrap">
             <div class="dlg-meta">
@@ -373,10 +380,7 @@ const Dialogues = (() => {
     document.addEventListener("click", (e) => {
       const lvl = e.target.closest("[data-dlg-lvl]");
       if (lvl) {
-        activeLevel = lvl.dataset.dlgLvl;
-        document.querySelectorAll("[data-dlg-lvl]").forEach((b) =>
-          b.setAttribute("aria-pressed", String(b === lvl)));
-        applyFilter();
+        setLevel(lvl.dataset.dlgLvl);
         return;
       }
       const addRef = e.target.closest("[data-add-ref]");
@@ -433,9 +437,13 @@ const Dialogues = (() => {
         v.innerHTML = ok
           ? `<span class="ok"><span lang="ja">正解</span> — that's right.</span>`
           : `<span class="no">Not quite — listen again or check the lines above.</span>`;
+        if (typeof AutoPilot !== "undefined") {
+          const r = AutoPilot.record("read", 1, 1, { readId: d.id });
+          if (r?.justCompleted) window.kanaToast?.("Dialogue reading done (3/4)!");
+        }
       }
     });
   }
 
-  return { html, wire, stop, prime, playLine, coverage, refreshCoverage, applyFilter };
+  return { html, wire, stop, prime, playLine, coverage, refreshCoverage, applyFilter, setLevel };
 })();

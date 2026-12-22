@@ -216,12 +216,22 @@ const Shadow = (() => {
         s.getTracks().forEach((t) => t.stop()); /* release the microphone */
         if (stream === s) stream = null;
         if (recorder === mr) recorder = null;
+        const wasDlgShadow = dlgShadowing;
         dlgShadowing = false;
         const stillHere = source === "dialogues" ? hasDialogues() : !!cur;
         if (gen === recGen && stillHere && chunks.length) {
           releaseMine();
           mine = URL.createObjectURL(new Blob(chunks, { type: mr.mimeType || mt || "audio/webm" }));
           done++;
+          if (typeof AutoPilot !== "undefined") {
+            if (wasDlgShadow || source === "dialogues") {
+              const ap = AutoPilot.markDone("speak");
+              if (ap?.justCompleted) toast("Dialogue shadowing done (4/4)!");
+            } else {
+              const ap = AutoPilot.record("speak", 1, 3);
+              if (ap?.justCompleted) toast("Shadowing done (4/4)!");
+            }
+          }
         }
         if (stillHere) render();
       };
@@ -582,6 +592,17 @@ const Shadow = (() => {
       syncSourceUI();
       if (source === "dialogues") render();
       else next();
+    },
+    /* Auto-Pilot entry: enable learned-first shadowing and start cleanly */
+    startAuto(dlgId) {
+      if (dlgId && hasDialogues()) {
+        const idx = DIALOGUES.findIndex((d) => d.id === dlgId);
+        if (idx >= 0) dlgIndex = idx;
+      }
+      learnedOnly = true;
+      if ($("sh-learned")) $("sh-learned").checked = true;
+      source = "phrases";
+      this.start();
     },
     /* leaving: let go of the microphone and any audio */
     stop() {

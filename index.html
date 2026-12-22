@@ -15,13 +15,13 @@
 <meta name="theme-color" content="#F2F3EE" data-light="#F2F3EE" data-dark="#141814">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<script src="js/theme.js?v=35"></script>
+<script src="js/theme.js?v=36"></script>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cstyle%3Etext%7Bfill:%231B221E%7D@media(prefers-color-scheme:dark)%7Btext%7Bfill:%23E7ECE7%7D%7D%3C/style%3E%3Ctext y='.9em' font-size='85'%3Eか%3C/text%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Zen+Old+Mincho:wght@600;900&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" onload="this.onload=null;this.rel='stylesheet'">
 <noscript><link href="https://fonts.googleapis.com/css2?family=Zen+Old+Mincho:wght@600;900&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet"></noscript>
-<link rel="stylesheet" href="css/site.css?v=35">
+<link rel="stylesheet" href="css/site.css?v=36">
 <style>
 :root{
   /* colours and fonts come from css/site.css, shared with every page */
@@ -96,6 +96,18 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--shu);outline-offset
     <p class="lede">Learn the shapes in the guide, then make them automatic in the trainer.</p>
 
     <a class="resume" id="resume" href="trainer.html#quiz" hidden></a>
+    <section class="ap-home" id="ap-home" aria-label="Today's study plan">
+      <div class="ap-head">
+        <h2>Today's 20-min Auto-Plan</h2>
+        <span class="ap-count" id="ap-count">0/4 done today</span>
+      </div>
+      <ol class="ap-steps" id="ap-steps"></ol>
+      <div class="ap-actions">
+        <a class="ap-primary" id="ap-start" href="trainer.html#auto">Start Today's Plan →</a>
+        <button type="button" class="ap-btn" id="ap-preset-home" aria-pressed="false">Use research-optimal settings</button>
+        <button type="button" class="ap-btn" id="ap-ics-home">Daily reminder (.ics)</button>
+      </div>
+    </section>
     <div class="path" id="path" hidden></div>
 
     <a class="card g" href="guide.html">
@@ -120,9 +132,10 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--shu);outline-offset
     <p class="foot">Open source — <a href="https://github.com/QuincyForbes/kana">code &amp; issues on GitHub</a>.</p>
   </main>
 </div>
-<script src="js/site.js?v=35"></script>
-<script src="js/store.js?v=35"></script>
-<script src="js/srs.js?v=35"></script>
+<script src="js/site.js?v=36"></script>
+<script src="js/store.js?v=36"></script>
+<script src="js/srs.js?v=36"></script>
+<script src="js/autopilot.js?v=36"></script>
 <script>
 /* your progress at a glance (the same stored record the trainer writes) */
 function renderProgress() {
@@ -177,10 +190,76 @@ function renderProgress() {
     path.hidden = false;
   } catch {}
 }
+const AP_SHORT = {
+  srs: "Daily reviews",
+  drill: "Weakness / ear",
+  read: "Graded dialogue",
+  speak: "Shadowing",
+};
+
+function renderAutoPlan() {
+  if (typeof AutoPilot === "undefined") return;
+  try {
+    const state = AutoPilot.today();
+    const next = AutoPilot.nextStep(state);
+    const countEl = document.getElementById("ap-count");
+    const stepsEl = document.getElementById("ap-steps");
+    const startEl = document.getElementById("ap-start");
+    const presetBtn = document.getElementById("ap-preset-home");
+    const card = document.getElementById("ap-home");
+    if (card) card.classList.toggle("is-done", state.allDone);
+    if (countEl) countEl.textContent = `${state.done}/4 done today`;
+    if (stepsEl) {
+      stepsEl.innerHTML = AutoPilot.STEPS.map((k, i) => {
+        const done = !!state.steps[k];
+        return `<li class="ap-step${done ? " done" : ""}" data-step="${k}">` +
+          `<span class="ap-mark" aria-hidden="true">${done ? "✓" : ""}</span>` +
+          `<span>${i + 1}. ${esc(AP_SHORT[k] || AutoPilot.LABELS[k] || k)}</span>` +
+          (done ? '<span class="sr"> (done)</span>' : "") +
+          `</li>`;
+      }).join("");
+    }
+    if (startEl) {
+      startEl.classList.toggle("is-done", state.allDone);
+      startEl.textContent = state.allDone
+        ? "✓ Today's plan complete"
+        : state.done > 0 && next
+          ? `Continue: ${AutoPilot.LABELS[next] || next} →`
+          : "Start Today's Plan →";
+    }
+    if (presetBtn) {
+      const opt = AutoPilot.isOptimal();
+      presetBtn.setAttribute("aria-pressed", String(opt));
+      presetBtn.textContent = opt ? "✓ Research-optimal settings active" : "Use research-optimal settings";
+    }
+  } catch {}
+}
+
+document.getElementById("ap-preset-home")?.addEventListener("click", () => {
+  if (typeof AutoPilot === "undefined") return;
+  if (AutoPilot.isOptimal()) {
+    window.kanaToast?.("Research-optimal settings are already active.");
+    return;
+  }
+  AutoPilot.applyOptimal();
+  renderAutoPlan();
+  window.kanaToast?.("Research-optimal settings applied — mixed mode, 4-grade FSRS & random voice.");
+});
+
+document.getElementById("ap-ics-home")?.addEventListener("click", () => {
+  if (typeof AutoPilot === "undefined") return;
+  if (AutoPilot.downloadIcs()) {
+    window.kanaToast?.("Daily reminder (.ics) downloaded — open it to add to your calendar.");
+  }
+});
+
 renderProgress();
-window.addEventListener("pageshow", renderProgress);
+renderAutoPlan();
+window.addEventListener("pageshow", () => { renderProgress(); renderAutoPlan(); });
+window.addEventListener("kana:daily", renderAutoPlan);
 window.addEventListener("storage", (e) => {
   if (e.key === null || e.key === KEYS.progress || e.key === KEYS.days || e.key === KEYS.bury || e.key === KEYS.suspend) renderProgress();
+  if (e.key === null || e.key === KEYS.daily || e.key === KEYS.settings || e.key === KEYS.audio || e.key === KEYS.progress) renderAutoPlan();
 });
 </script>
 </body>

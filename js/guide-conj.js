@@ -447,6 +447,12 @@ const Conj = (() => {
       ? `<span class="ok"><span lang="ja">正解</span> — <b lang="ja">${escText(cur.kana)}</b> (${escText(cur.rom)})</span>`
       : `<span class="no">It's <b lang="ja">${escText(cur.kana)}</b> (${escText(cur.rom)})</span> — ${wrapJa(cur.rule)}`;
     el("conj-score").textContent = `${right} / ${seen}`;
+    if (typeof AutoPilot !== "undefined") {
+      const r = AutoPilot.record("drill", 1, 5);
+      if (r.justCompleted && typeof window !== "undefined") {
+        window.kanaToast?.("Daily drill done (2/4) — continue your plan in Trainer!");
+      }
+    }
     speakAnswer(cur.kana);
     timer = setTimeout(() => { timer = 0; next(true); }, ok ? 1000 : 3200);
   }

@@ -4,6 +4,8 @@
    Offline audio (pre-fetching voice clips through sw.js).                  */
 const QuizPanels = (() => {
   const savedVoices = () => (store.getObj ? store.getObj(KEYS.offline) : (store.get(KEYS.offline) || {}));
+  let onImportCb = null;
+  let renderCustomListFn = null;
 
   function showBackupDate() {
     const el = $("qbackup-status");
@@ -12,6 +14,69 @@ const QuizPanels = (() => {
     el.textContent = Number.isFinite(ts) && ts > 0
       ? `Last backup: ${new Date(ts).toLocaleDateString()}`
       : "";
+  }
+
+  function formatLogDate(ts) {
+    const d = new Date(ts);
+    if (!Number.isFinite(d.getTime())) return "";
+    try {
+      return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+    } catch {
+      return ts.slice(0, 10);
+    }
+  }
+
+  function renderSyncPanel() {
+    if (typeof SyncKit === "undefined") return;
+    const hashEl = $("qsync-hash");
+    if (hashEl) hashEl.textContent = SyncKit.fingerprint();
+    const list = $("qlog-list");
+    if (!list) return;
+    const rows = SyncKit.entries().slice(0, 12);
+    list.innerHTML = rows.length
+      ? rows.map((e) => {
+          const when = formatLogDate(e.ts);
+          const stats = `${e.cards} card${e.cards === 1 ? "" : "s"} (${e.known} known)`
+            + (e.streak ? ` · ${e.streak}d streak` : "");
+          return `<li><code class="log-hash">${esc(e.h)}</code><span class="log-why">${esc(e.why)}</span><span class="log-meta">${esc(when)} · ${esc(stats)}</span></li>`;
+        }).join("")
+      : '<li class="pempty">No checkpoints yet — save a milestone above, or export/sync to record one.</li>';
+  }
+
+  function copyText(text, promptTitle) {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+      return navigator.clipboard.writeText(text).then(() => true).catch(() => {
+        window.prompt(promptTitle, text);
+        return false;
+      });
+    }
+    window.prompt(promptTitle, text);
+    return Promise.resolve(false);
+  }
+
+  function buildBackupPayload() {
+    return {
+      v: 7,
+      when: new Date().toISOString(),
+      prog: Srs.all(),
+      custom: Custom.decks,
+      confuse: Confuse.all(),
+      days: Srs.days(),
+      you: store.getObj(KEYS.you),
+      notes: cleanNotes(store.get(KEYS.notes)),
+      suspend: cleanSuspend(store.get(KEYS.suspend)),
+      sprint: store.getObj(KEYS.sprint),
+      settings: store.getObj(KEYS.settings),
+      study: store.getObj(KEYS.study),
+      seenSec: store.getObj(KEYS.seenSec),
+      log: typeof SyncKit !== "undefined" ? SyncKit.entries() : [],
+      prefs: {
+        voice: Prefs.voice(),
+        slow: Prefs.slow(),
+        rand: Prefs.randVoice(),
+        theme: window.KanaTheme ? window.KanaTheme.get() : (store.getRaw(KEYS.theme) || null),
+      },
+    };
   }
 
   function showSaved() {
@@ -130,34 +195,183 @@ const QuizPanels = (() => {
     return out;
   };
 
+  function applyImportedBackup(j, { merge = false, why = "" } = {}) {
+    if (!j || typeof j !== "object" || Array.isArray(j)) return false;
+    const rawProgKeys = j.prog && typeof j.prog === "object" && !Array.isArray(j.prog)
+      ? Object.keys(j.prog).length : 0;
+    const prog = cleanProg(j.prog);
+    if (!prog || (rawProgKeys > 0 && Object.keys(prog).length === 0)) return false;
+    const decks = Array.isArray(j.custom) ? cleanDecks(j.custom, RESERVED_DECKS) : null;
+    const n = Object.keys(prog).length;
+    const what = `${n} card record${n === 1 ? "" : "s"}`
+      + (decks ? ` and ${decks.length} custom deck${decks.length === 1 ? "" : "s"}` : "");
+
+    if (merge) {
+      let idMap = Object.create(null);
+      if (decks) {
+        const mergedDecks = mergeDecks(Custom.decks, decks);
+        idMap = mergedDecks.idMap;
+        Custom.decks = mergedDecks.decks;
+        store.set(KEYS.custom, mergedDecks.decks);
+      }
+      Srs.merge(remapProg(prog, idMap));
+      store.set(KEYS.days, mergeDays(Srs.days(), j.days));
+      store.set(KEYS.notes, mergeNotes(store.get(KEYS.notes), remapNotes(j.notes, idMap)));
+      if (typeof Suspend !== "undefined") {
+        const incSusp = Array.isArray(j.suspend) ? j.suspend.map((id) => remapId(id, idMap)) : [];
+        const mergedSusp = cleanSuspend([...Suspend.all(), ...incSusp]);
+        Suspend.replace(mergedSusp);
+      }
+      if (j.confuse) {
+        const out = cleanConfuse(Confuse.all());
+        const inc = cleanConfuse(j.confuse);
+        for (const [r, ws] of Object.entries(inc)) {
+          for (const [w, cnt] of Object.entries(ws)) {
+            (out[r] ||= Object.create(null))[w] = Math.min(999, Math.max(out[r][w] || 0, cnt));
+          }
+        }
+        Confuse.replace(out);
+      }
+      if (j.sprint) {
+        const curSp = cleanSprint(store.getObj(KEYS.sprint));
+        const incSp = cleanSprint(j.sprint);
+        for (const [k, v] of Object.entries(incSp)) curSp[k] = Math.max(curSp[k] || 0, v);
+        store.set(KEYS.sprint, curSp);
+      }
+      if (j.you && typeof j.you === "object" && !Array.isArray(j.you)) {
+        const curYou = store.getObj(KEYS.you);
+        const nextYou = { ...curYou };
+        let youChanged = false;
+        for (const k of ["name", "country", "job"]) {
+          if (!nextYou[k] && typeof j.you[k] === "string" && j.you[k].trim()) {
+            nextYou[k] = j.you[k].trim();
+            youChanged = true;
+          }
+        }
+        if (youChanged) store.set(KEYS.you, nextYou);
+      }
+      if (typeof SyncKit !== "undefined") {
+        if (Array.isArray(j.log)) {
+          store.set(KEYS.log, SyncKit.mergeLog(SyncKit.entries(), j.log));
+        }
+        SyncKit.log(why || "Merged backup");
+      }
+    } else {
+      const prevDecksJson = JSON.stringify(Custom.decks);
+      const decksChanged = decks !== null && JSON.stringify(decks) !== prevDecksJson;
+      if (decks) {
+        Custom.decks = decks; /* first: old custom ids migrate through the file's decks */
+        if (decksChanged) store.set(KEYS.custom, decks);
+      }
+      Srs.replace(prog);
+      if (j.confuse) Confuse.replace(j.confuse); else Confuse.reset();
+      if (typeof Bury !== "undefined") Bury.reset();
+      if (typeof Suspend !== "undefined") {
+        if (Array.isArray(j.suspend)) Suspend.replace(j.suspend); else Suspend.reset();
+      }
+      store.set(KEYS.days, j.days ? cleanDays(j.days) : {});
+      store.set(KEYS.notes, j.notes ? cleanNotes(j.notes) : {});
+      store.set(KEYS.sprint, cleanSprint(j.sprint));
+      store.set(KEYS.newDay, null);
+      store.set(KEYS.revDay, null);
+      const cleanYou = {};
+      if (j.you && typeof j.you === "object" && !Array.isArray(j.you)) {
+        for (const k of ["name", "country", "job"])
+          if (typeof j.you[k] === "string" && j.you[k].trim()) cleanYou[k] = j.you[k].trim();
+      }
+      store.set(KEYS.you, cleanYou);
+      if (j.settings && typeof j.settings === "object" && !Array.isArray(j.settings)) {
+        const patch = {};
+        if (typeof j.settings.deck === "string" && (QuizSession.isDeck(j.settings.deck) || (decks && decks.some((x) => x.name === j.settings.deck)))) patch.deck = j.settings.deck;
+        if (["jp", "en", "mix"].includes(j.settings.dir)) patch.dir = j.settings.dir;
+        if (["flip", "type", "listen", "match", "hear", "cloze", "mixed", "build"].includes(j.settings.mode)) patch.mode = j.settings.mode;
+        if (Number.isFinite(j.settings.newn)) patch.newn = Math.min(50, Math.max(0, Math.round(j.settings.newn)));
+        if (Number.isFinite(j.settings.retention)) patch.retention = +Math.min(0.95, Math.max(0.80, j.settings.retention)).toFixed(2);
+        if (Number.isFinite(j.settings.maxRev)) patch.maxRev = Math.min(200, Math.max(0, Math.round(j.settings.maxRev)));
+        for (const b of ["speak", "learn", "fonts", "kanji", "fourGrade", "sibBury"])
+          if (typeof j.settings[b] === "boolean") patch[b] = j.settings[b];
+        QuizSession.saveSettings(patch);
+      }
+      if (j.study && typeof j.study === "object" && !Array.isArray(j.study)) {
+        const st = {};
+        for (const b of ["fade", "readable", "pitch", "kanji", "romaji", "meaning", "furi"])
+          if (typeof j.study[b] === "boolean") st[b] = j.study[b];
+        store.set(KEYS.study, { ...store.getObj(KEYS.study), ...st });
+      }
+      if (j.seenSec && typeof j.seenSec === "object" && !Array.isArray(j.seenSec)) {
+        const seen = {};
+        for (const [k, v] of Object.entries(j.seenSec)) {
+          if (k === "__proto__" || k === "constructor" || k === "prototype") continue;
+          if (v) seen[k] = 1;
+        }
+        store.set(KEYS.seenSec, seen);
+      }
+      if (j.prefs && typeof j.prefs === "object" && !Array.isArray(j.prefs)) {
+        if (j.prefs.voice === "m" || j.prefs.voice === "f") Prefs.setVoice(j.prefs.voice);
+        if (typeof j.prefs.slow === "boolean") Prefs.setSlow(j.prefs.slow);
+        if (typeof j.prefs.rand === "boolean") Prefs.setRandVoice(j.prefs.rand);
+        if ((j.prefs.theme === "light" || j.prefs.theme === "dark") && window.KanaTheme) window.KanaTheme.set(j.prefs.theme);
+      }
+      if (typeof SyncKit !== "undefined") {
+        if (Array.isArray(j.log)) store.set(KEYS.log, SyncKit.cleanLog(j.log));
+        SyncKit.log(why || "Replaced from backup");
+      }
+    }
+
+    const verb = merge ? "Merged" : "Imported";
+    if (store.ok) {
+      toast.afterReload(`${verb} ${what}`);
+      location.reload();
+      return true;
+    }
+    if (typeof Custom.syncRuntime === "function") Custom.syncRuntime();
+    if (typeof renderCustomListFn === "function") renderCustomListFn();
+    renderSyncPanel();
+    toast(`${verb} ${what}`);
+    if (typeof onImportCb === "function") onImportCb();
+    return true;
+  }
+
+  async function handleSyncHash(rawCode) {
+    if (typeof SyncKit === "undefined" || !rawCode) return;
+    const res = await SyncKit.decodeSync(rawCode);
+    if (!res.ok) {
+      alert(`Couldn't import sync link: ${res.error}`);
+      return;
+    }
+    const { summary: s, hash, payload } = res;
+    const details = `${s.cards} card${s.cards === 1 ? "" : "s"}, ${s.days} active day${s.days === 1 ? "" : "s"}, ${s.notes} note${s.notes === 1 ? "" : "s"}`
+      + (s.decks ? `, ${s.decks} custom deck${s.decks === 1 ? "" : "s"}` : "");
+    if (!confirm(`Merge incoming device sync [${hash}]?\n\nContains: ${details}.\n\nNewer reviews win per card; daily counts, notes, suspended cards and custom decks combine.`)) {
+      toast("Sync link cancelled");
+      return;
+    }
+    applyImportedBackup(payload, { merge: true, why: `Merged sync link [${hash}]` });
+  }
+
   function wire({ onReset, onImport, onDecksChange }) {
-    /* ---- Backup & reset ---- */
+    onImportCb = onImport;
+    /* ---- Backup, sync & reset ---- */
     showBackupDate();
+    renderSyncPanel();
+    if ($("qdata")) {
+      on("qdata", "toggle", () => { if ($("qdata").open) renderSyncPanel(); });
+    }
+    if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+      window.addEventListener("kana:log", renderSyncPanel);
+      window.addEventListener("kana:daily", renderSyncPanel);
+    }
+
     on("qexport", "click", () => {
-      const payload = {
-        v: 7,
-        when: new Date().toISOString(),
-        prog: Srs.all(),
-        custom: Custom.decks,
-        confuse: Confuse.all(),
-        days: Srs.days(),
-        you: store.getObj(KEYS.you),
-        notes: cleanNotes(store.get(KEYS.notes)),
-        suspend: cleanSuspend(store.get(KEYS.suspend)),
-        sprint: store.getObj(KEYS.sprint),
-        settings: store.getObj(KEYS.settings),
-        study: store.getObj(KEYS.study),
-        seenSec: store.getObj(KEYS.seenSec),
-        prefs: {
-          voice: Prefs.voice(),
-          slow: Prefs.slow(),
-          rand: Prefs.randVoice(),
-          theme: window.KanaTheme ? window.KanaTheme.get() : (store.getRaw(KEYS.theme) || null),
-        },
-      };
+      const payload = buildBackupPayload();
       download(`kana-trainer-backup-${ymd()}.json`, JSON.stringify(payload, null, 1), "application/json");
       store.set(KEYS.backup, Date.now());
       showBackupDate();
+      if (typeof SyncKit !== "undefined") SyncKit.log("Exported backup");
+      renderSyncPanel();
+      if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
+        window.dispatchEvent(new CustomEvent("kana:daily"));
+      }
       toast("Backup saved to your downloads");
     });
     on("qimport", "click", () => $("qfile").click());
@@ -173,7 +387,7 @@ const QuizPanels = (() => {
           alert("That file isn't a Kana Trainer export — nothing was changed.");
           return;
         }
-        const { j, prog, decks, what } = parsed;
+        const { j, what } = parsed;
         const hasExisting = Object.keys(Srs.all()).length
           || Custom.decks.length
           || Object.keys(cleanNotes(store.get(KEYS.notes))).length
@@ -181,69 +395,7 @@ const QuizPanels = (() => {
           || Object.keys(Srs.days()).length;
         if (hasExisting
             && !confirm(`Replace what's saved in this browser with the file's ${what}?\n\nExport first if you want a backup of what's here now.`)) return;
-        const prevDecksJson = JSON.stringify(Custom.decks);
-        const decksChanged = decks !== null && JSON.stringify(decks) !== prevDecksJson;
-        if (decks) {
-          Custom.decks = decks; /* first: old custom ids migrate through the file's decks */
-          if (decksChanged) store.set(KEYS.custom, decks);
-        }
-        Srs.replace(prog);
-        if (j.confuse) Confuse.replace(j.confuse); else Confuse.reset();
-        if (typeof Bury !== "undefined") Bury.reset();
-        if (typeof Suspend !== "undefined") {
-          if (Array.isArray(j.suspend)) Suspend.replace(j.suspend); else Suspend.reset();
-        }
-        store.set(KEYS.days, j.days ? cleanDays(j.days) : {});
-        store.set(KEYS.notes, j.notes ? cleanNotes(j.notes) : {});
-        store.set(KEYS.sprint, cleanSprint(j.sprint));
-        store.set(KEYS.newDay, null);
-        store.set(KEYS.revDay, null);
-        const cleanYou = {};
-        if (j.you && typeof j.you === "object" && !Array.isArray(j.you)) {
-          for (const k of ["name", "country", "job"])
-            if (typeof j.you[k] === "string" && j.you[k].trim()) cleanYou[k] = j.you[k].trim();
-        }
-        store.set(KEYS.you, cleanYou);
-        if (j.settings && typeof j.settings === "object" && !Array.isArray(j.settings)) {
-          const patch = {};
-          if (typeof j.settings.deck === "string" && (QuizSession.isDeck(j.settings.deck) || (decks && decks.some((x) => x.name === j.settings.deck)))) patch.deck = j.settings.deck;
-          if (["jp", "en", "mix"].includes(j.settings.dir)) patch.dir = j.settings.dir;
-          if (["flip", "type", "listen", "match", "hear", "cloze", "mixed", "build"].includes(j.settings.mode)) patch.mode = j.settings.mode;
-          if (Number.isFinite(j.settings.newn)) patch.newn = Math.min(50, Math.max(0, Math.round(j.settings.newn)));
-          if (Number.isFinite(j.settings.retention)) patch.retention = +Math.min(0.95, Math.max(0.80, j.settings.retention)).toFixed(2);
-          if (Number.isFinite(j.settings.maxRev)) patch.maxRev = Math.min(200, Math.max(0, Math.round(j.settings.maxRev)));
-          for (const b of ["speak", "learn", "fonts", "kanji", "fourGrade", "sibBury"])
-            if (typeof j.settings[b] === "boolean") patch[b] = j.settings[b];
-          QuizSession.saveSettings(patch);
-        }
-        if (j.study && typeof j.study === "object" && !Array.isArray(j.study)) {
-          const st = {};
-          for (const b of ["fade", "readable", "pitch", "kanji", "romaji", "meaning", "furi"])
-            if (typeof j.study[b] === "boolean") st[b] = j.study[b];
-          store.set(KEYS.study, { ...store.getObj(KEYS.study), ...st });
-        }
-        if (j.seenSec && typeof j.seenSec === "object" && !Array.isArray(j.seenSec)) {
-          const seen = {};
-          for (const [k, v] of Object.entries(j.seenSec)) {
-            if (k === "__proto__" || k === "constructor" || k === "prototype") continue;
-            if (v) seen[k] = 1;
-          }
-          store.set(KEYS.seenSec, seen);
-        }
-        if (j.prefs && typeof j.prefs === "object" && !Array.isArray(j.prefs)) {
-          if (j.prefs.voice === "m" || j.prefs.voice === "f") Prefs.setVoice(j.prefs.voice);
-          if (typeof j.prefs.slow === "boolean") Prefs.setSlow(j.prefs.slow);
-          if (typeof j.prefs.rand === "boolean") Prefs.setRandVoice(j.prefs.rand);
-          if ((j.prefs.theme === "light" || j.prefs.theme === "dark") && window.KanaTheme) window.KanaTheme.set(j.prefs.theme);
-        }
-        if (store.ok) {
-          toast.afterReload(`Imported ${what}`);
-          return location.reload();
-        }
-        if (typeof Custom.syncRuntime === "function") Custom.syncRuntime();
-        renderCustomList();
-        toast(`Imported ${what}`);
-        onImport();
+        applyImportedBackup(j, { merge: false, why: "Replaced from backup" });
       }).catch(() => alert("Couldn't read that file — try again."));
     });
 
@@ -260,49 +412,86 @@ const QuizPanels = (() => {
             alert("That file isn't a Kana Trainer export — nothing was changed.");
             return;
           }
-          const { j, prog, decks, what } = parsed;
+          const { j, what } = parsed;
           if (!confirm(`Merge the file's ${what} with what's saved in this browser?\n\nNewer reviews win per card; daily counts, notes, suspended cards and custom decks combine.`)) return;
-          let idMap = Object.create(null);
-          if (decks) {
-            const mergedDecks = mergeDecks(Custom.decks, decks);
-            idMap = mergedDecks.idMap;
-            Custom.decks = mergedDecks.decks;
-            store.set(KEYS.custom, mergedDecks.decks);
-          }
-          Srs.merge(remapProg(prog, idMap));
-          store.set(KEYS.days, mergeDays(Srs.days(), j.days));
-          store.set(KEYS.notes, mergeNotes(store.get(KEYS.notes), remapNotes(j.notes, idMap)));
-          if (typeof Suspend !== "undefined") {
-            const incSusp = Array.isArray(j.suspend) ? j.suspend.map((id) => remapId(id, idMap)) : [];
-            const mergedSusp = cleanSuspend([...Suspend.all(), ...incSusp]);
-            Suspend.replace(mergedSusp);
-          }
-          if (j.confuse) {
-            const out = cleanConfuse(Confuse.all());
-            const inc = cleanConfuse(j.confuse);
-            for (const [r, ws] of Object.entries(inc)) {
-              for (const [w, n] of Object.entries(ws)) {
-                (out[r] ||= Object.create(null))[w] = Math.min(999, Math.max(out[r][w] || 0, n));
-              }
-            }
-            Confuse.replace(out);
-          }
-          if (j.sprint) {
-            const curSp = cleanSprint(store.getObj(KEYS.sprint));
-            const incSp = cleanSprint(j.sprint);
-            for (const [k, v] of Object.entries(incSp)) curSp[k] = Math.max(curSp[k] || 0, v);
-            store.set(KEYS.sprint, curSp);
-          }
-          if (store.ok) {
-            toast.afterReload(`Merged ${what}`);
-            return location.reload();
-          }
-          if (typeof Custom.syncRuntime === "function") Custom.syncRuntime();
-          renderCustomList();
-          toast(`Merged ${what}`);
-          onImport();
+          applyImportedBackup(j, { merge: true, why: "Merged backup" });
         }).catch(() => alert("Couldn't read that file — try again."));
       });
+    }
+
+    if ($("qsync-link")) {
+      on("qsync-link", "click", async () => {
+        if (typeof SyncKit === "undefined") return;
+        try {
+          const { url, hash } = await SyncKit.buildSyncLink(buildBackupPayload());
+          const copied = await copyText(url, "Copy your sync link:");
+          SyncKit.log("Copied sync link");
+          renderSyncPanel();
+          toast(copied ? `Sync link copied [${hash}]` : `Sync link ready [${hash}]`);
+        } catch {
+          alert("Couldn't generate a sync link — try Export progress instead.");
+        }
+      });
+    }
+    if ($("qsync-code")) {
+      on("qsync-code", "click", async () => {
+        if (typeof SyncKit === "undefined") return;
+        try {
+          const payload = buildBackupPayload();
+          const code = await SyncKit.encodeSync(payload);
+          const hash = SyncKit.fingerprint(payload);
+          const copied = await copyText(code, "Copy your sync code:");
+          SyncKit.log("Copied sync code");
+          renderSyncPanel();
+          toast(copied ? `Sync code copied [${hash}]` : `Sync code ready [${hash}]`);
+        } catch {
+          alert("Couldn't generate a sync code — try Export progress instead.");
+        }
+      });
+    }
+
+    const applyPastedSync = async (merge) => {
+      if (typeof SyncKit === "undefined") return;
+      const input = $("qsync-in");
+      const raw = input ? input.value.trim() : "";
+      if (!raw) {
+        toast("Paste a sync link or KANA1 code first");
+        if (input) input.focus();
+        return;
+      }
+      const res = await SyncKit.decodeSync(raw);
+      if (!res.ok) {
+        alert(res.error);
+        return;
+      }
+      const { summary: s, hash, payload } = res;
+      const details = `${s.cards} card${s.cards === 1 ? "" : "s"}, ${s.days} active day${s.days === 1 ? "" : "s"}, ${s.notes} note${s.notes === 1 ? "" : "s"}`
+        + (s.decks ? `, ${s.decks} custom deck${s.decks === 1 ? "" : "s"}` : "");
+      const msg = merge
+        ? `Merge sync [${hash}] (${details}) with what's saved in this browser?\n\nNewer reviews win per card; daily counts, notes, suspended cards and custom decks combine.`
+        : `Replace what's saved in this browser with sync [${hash}] (${details})?\n\nExport first if you want a backup of what's here now.`;
+      if (!confirm(msg)) return;
+      if (input) input.value = "";
+      applyImportedBackup(payload, {
+        merge,
+        why: merge ? `Merged sync code [${hash}]` : `Replaced from sync code [${hash}]`,
+      });
+    };
+    if ($("qsync-merge")) on("qsync-merge", "click", () => applyPastedSync(true));
+    if ($("qsync-replace")) on("qsync-replace", "click", () => applyPastedSync(false));
+
+    const saveCheckpoint = () => {
+      if (typeof SyncKit === "undefined") return;
+      const input = $("qlog-why");
+      const why = input ? input.value.trim() : "";
+      const entry = SyncKit.log(why || "Manual checkpoint");
+      if (input) input.value = "";
+      renderSyncPanel();
+      toast(`Checkpoint saved [${entry.h}]`);
+    };
+    if ($("qlog-save")) on("qlog-save", "click", saveCheckpoint);
+    if ($("qlog-why") && typeof bindImeEnter === "function") {
+      bindImeEnter($("qlog-why"), (e) => { e.preventDefault(); saveCheckpoint(); });
     }
 
     on("qreset", "click", () => {
@@ -312,6 +501,8 @@ const QuizPanels = (() => {
       const details = `${recs} card record${recs === 1 ? "" : "s"}, ${notes} personal note${notes === 1 ? "" : "s"}, ${days} active day${days === 1 ? "" : "s"}`;
       if (!confirm(`Wipe all quiz progress (${details})? This can't be undone (export first if unsure).`)) return;
       onReset();
+      if (typeof SyncKit !== "undefined") SyncKit.log("Reset all progress");
+      renderSyncPanel();
       toast("Progress reset");
     });
 
@@ -337,6 +528,7 @@ const QuizPanels = (() => {
           }).join("")
         : '<li class="pempty">No custom decks yet — paste some lines above, or <button type="button" class="minibtn" id="md-sample">insert a sample</button>.</li>';
     }
+    renderCustomListFn = renderCustomList;
     renderCustomList();
     Decks.onChange(() => { renderCustomList(); onDecksChange(); });
 
@@ -429,6 +621,14 @@ const QuizPanels = (() => {
     verifySavedVoices();
     navigator.serviceWorker?.addEventListener("controllerchange", verifySavedVoices);
     on("qvoice", "change", showSaved);
+    if ($("ap-ics")) {
+      on("ap-ics", "click", () => {
+        if (typeof AutoPilot !== "undefined" && typeof AutoPilot.downloadIcs === "function") {
+          AutoPilot.downloadIcs();
+          toast("Downloaded daily calendar reminder (.ics)");
+        }
+      });
+    }
     on("off-save", "click", async () => {
       if (!("caches" in window) || !navigator.serviceWorker?.controller) {
         offStatus("Offline storage isn't ready in this browser — reload the page once and try again.");
@@ -468,5 +668,5 @@ const QuizPanels = (() => {
     });
   }
 
-  return { wire, showSaved };
+  return { wire, showSaved, buildBackupPayload, applyImportedBackup, handleSyncHash, refreshSync: renderSyncPanel };
 })();

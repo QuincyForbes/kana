@@ -966,6 +966,10 @@
         : `<span class="no">It was <b lang="ja">${this.answer[0]}</b> (${this.answer[1]}) — tap either word to compare</span>${meta}`;
       this.els.score.textContent = `${this.right} / ${this.seen}`;
       this.els.play.textContent = '▶ next pair';
+      if (typeof AutoPilot !== 'undefined') {
+        const r = AutoPilot.record('drill', 1, 5);
+        if (r.justCompleted) window.kanaToast?.('Daily drill done (2/4) — continue your plan in Trainer!');
+      }
       this.pair = null;
       this.stop();
       this.timer = setTimeout(() => this.next(), ok ? 1500 : 3400);
@@ -1111,6 +1115,10 @@
       }
       if (this.els.score) this.els.score.textContent = `${this.right} / ${this.seen}`;
       if (this.els.play) this.els.play.textContent = '▶ next word';
+      if (typeof AutoPilot !== 'undefined') {
+        const r = AutoPilot.record('drill', 1, 5);
+        if (r.justCompleted) window.kanaToast?.('Daily drill done (2/4) — continue your plan in Trainer!');
+      }
       this.item = null;
       this.stop();
       this.timer = setTimeout(() => this.next(), ok ? 2000 : 3800);

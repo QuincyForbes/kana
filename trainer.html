@@ -15,14 +15,14 @@
 <meta name="theme-color" content="#F2F3EE" data-light="#F2F3EE" data-dark="#141814">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<script src="js/theme.js?v=35"></script>
+<script src="js/theme.js?v=36"></script>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cstyle%3Etext%7Bfill:%231B221E%7D@media(prefers-color-scheme:dark)%7Btext%7Bfill:%23E7ECE7%7D%7D%3C/style%3E%3Ctext y='.9em' font-size='85'%3Eア%3C/text%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&family=Zen+Old+Mincho:wght@600;900&family=Shippori+Mincho:wght@500;700&family=Klee+One:wght@400&family=IBM+Plex+Mono:wght@400;500&display=swap" onload="this.onload=null;this.rel='stylesheet'">
 <noscript><link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&family=Zen+Old+Mincho:wght@600;900&family=Shippori+Mincho:wght@500;700&family=Klee+One:wght@400&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet"></noscript>
-<link rel="stylesheet" href="css/site.css?v=35">
-<link rel="stylesheet" href="css/trainer.css?v=35">
+<link rel="stylesheet" href="css/site.css?v=36">
+<link rel="stylesheet" href="css/trainer.css?v=36">
 </head>
 <body class="has-bottomnav">
 <a class="skip" href="#main">Skip to content</a>
@@ -51,6 +51,20 @@
   </div>
 
   <main id="main" tabindex="-1">
+  <section class="ap-bar" id="ap-bar" aria-label="Today's study plan">
+    <span class="ap-summary" id="ap-summary">Today's plan · 0/4</span>
+    <div class="ap-bar-steps" role="group" aria-label="Daily study steps">
+      <button type="button" class="ap-chip" data-ap-step="srs"><span class="ap-mark" aria-hidden="true">1</span>Reviews</button>
+      <button type="button" class="ap-chip" data-ap-step="drill"><span class="ap-mark" aria-hidden="true">2</span>Drill</button>
+      <button type="button" class="ap-chip" data-ap-step="read"><span class="ap-mark" aria-hidden="true">3</span>Read</button>
+      <button type="button" class="ap-chip" data-ap-step="speak"><span class="ap-mark" aria-hidden="true">4</span>Speak</button>
+    </div>
+    <div class="ap-bar-acts">
+      <button type="button" class="ap-go" id="ap-go">Start: Daily reviews →</button>
+      <button type="button" class="ap-backup" id="ap-backup" hidden title="Export a backup of your progress">Back up</button>
+      <button type="button" class="ap-toggle" id="ap-toggle" aria-expanded="true" aria-label="Hide today's plan" title="Collapse today's plan">−</button>
+    </div>
+  </section>
   <div id="view-study" role="tabpanel" aria-labelledby="tab-study" tabindex="-1">
     <div class="mast">
       <p class="jp" lang="ja">かな・カナ・漢字</p>
@@ -109,6 +123,7 @@
       <button id="qsprint" type="button" class="ghostbtn accent" title="Race the clock: as many cards as you can in 60 seconds. Practice only — it never moves a card ahead of schedule.">60s sprint</button>
     </div>
     <div class="qopts" id="qopts" hidden>
+      <div class="opt-preset"><button type="button" class="minibtn" id="qpreset">Apply research-optimal settings</button><span class="opt-preset-note" id="qpreset-note">Mixed · 4-grade FSRS · vary fonts · random voice · 10 new / 50 max</span></div>
       <label class="opt"><span>Direction</span><select id="qdir">
         <option value="jp">Japanese → meaning</option>
         <option value="en">Meaning → Japanese</option>
@@ -168,8 +183,20 @@
     </details>
 
     <details class="panel" id="qdata">
-      <summary>Backup &amp; reset</summary>
+      <summary>Backup, sync &amp; reset</summary>
       <p class="mdhelp">Progress is saved in this browser only. Export a backup before clearing browser data or moving to another device; Import replaces what is here, while Merge backup combines two devices and keeps the more advanced progress.</p>
+      <p class="sync-hash">Device state hash: <code id="qsync-hash">—</code> <span class="sync-hint">Matches when two devices have the same progress</span></p>
+      <div class="sync-box">
+        <div class="sync-row">
+          <button id="qsync-link" type="button">Copy sync link</button>
+          <button id="qsync-code" type="button">Copy sync code</button>
+        </div>
+        <div class="sync-row">
+          <input id="qsync-in" type="text" autocomplete="off" spellcheck="false" placeholder="Paste sync link or KANA1… code" aria-label="Sync link or code">
+          <button id="qsync-merge" type="button" class="primary">Merge</button>
+          <button id="qsync-replace" type="button">Replace</button>
+        </div>
+      </div>
       <div class="mdrow">
         <button id="qexport" type="button">Export progress</button>
         <button id="qimport" type="button">Import…</button>
@@ -179,6 +206,13 @@
         <input id="qfile-merge" type="file" accept="application/json,.json" hidden>
       </div>
       <p id="qbackup-status" class="mdcount" role="status" aria-live="polite"></p>
+      <div class="log-box">
+        <div class="sync-row">
+          <input id="qlog-why" type="text" maxlength="120" placeholder="Why / milestone (e.g. Finished Hiragana, Synced phone)" aria-label="Checkpoint note">
+          <button id="qlog-save" type="button">Save checkpoint</button>
+        </div>
+        <ul id="qlog-list" class="log-list"></ul>
+      </div>
     </details>
 
     <details class="panel" id="qoffline">
@@ -186,6 +220,7 @@
       <p class="mdhelp">Once you've opened the site online, the pages work without a connection. Audio clips are kept as you play them — or fetch the whole current voice now (<span id="off-size">about 6 MB</span>) so every clip plays offline.</p>
       <div class="mdrow">
         <button id="off-save" type="button">Save audio for offline</button>
+        <button id="ap-ics" type="button">Daily 20-min reminder (.ics)</button>
         <button type="button" data-install hidden>Install as an app</button>
         <span id="off-status" class="mdcount" role="status" aria-live="polite"></span>
       </div>
@@ -295,25 +330,27 @@
   <button class="tab" role="tab" data-mode="progress" aria-controls="view-progress" aria-selected="false" tabindex="-1">Progress</button>
 </div>
 
-<script src="js/site.js?v=35"></script>
-<script src="js/store.js?v=35"></script>
-<script src="js/srs.js?v=35"></script>
-<script src="js/kana-data.js?v=35"></script>
-<script src="js/pitch-data.js?v=35"></script>
-<script src="js/phrase-kanji.js?v=35"></script>
-<script src="js/trainer-data.js?v=35"></script>
-<script src="js/legacy-ids.js?v=35"></script>
-<script src="js/decks.js?v=35"></script>
-<script src="js/trainer-romaji.js?v=35"></script>
-<script src="js/trainer-cards.js?v=35"></script>
-<script src="js/trainer-session.js?v=35"></script>
-<script src="js/trainer-ui.js?v=35"></script>
-<script src="js/dialogues.js?v=35"></script>
-<script src="js/trainer-study.js?v=35"></script>
-<script src="js/trainer-panels.js?v=35"></script>
-<script src="js/trainer-quiz.js?v=35"></script>
-<script src="js/trainer-progress.js?v=35"></script>
-<script src="js/trainer-shadow.js?v=35"></script>
-<script src="js/trainer.js?v=35"></script>
+<script src="js/site.js?v=36"></script>
+<script src="js/store.js?v=36"></script>
+<script src="js/srs.js?v=36"></script>
+<script src="js/autopilot.js?v=36"></script>
+<script src="js/sync.js?v=36"></script>
+<script src="js/kana-data.js?v=36"></script>
+<script src="js/pitch-data.js?v=36"></script>
+<script src="js/phrase-kanji.js?v=36"></script>
+<script src="js/trainer-data.js?v=36"></script>
+<script src="js/legacy-ids.js?v=36"></script>
+<script src="js/decks.js?v=36"></script>
+<script src="js/trainer-romaji.js?v=36"></script>
+<script src="js/trainer-cards.js?v=36"></script>
+<script src="js/trainer-session.js?v=36"></script>
+<script src="js/trainer-ui.js?v=36"></script>
+<script src="js/dialogues.js?v=36"></script>
+<script src="js/trainer-study.js?v=36"></script>
+<script src="js/trainer-panels.js?v=36"></script>
+<script src="js/trainer-quiz.js?v=36"></script>
+<script src="js/trainer-progress.js?v=36"></script>
+<script src="js/trainer-shadow.js?v=36"></script>
+<script src="js/trainer.js?v=36"></script>
 </body>
 </html>

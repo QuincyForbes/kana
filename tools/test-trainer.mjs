@@ -366,4 +366,207 @@ is([pitchLabel(0), pitchLabel(1), pitchLabel(3), pitchLabel(3, 3)],
   is(mockAudio, { preservesPitch: true, webkitPreservesPitch: true }, 'AudioKit.applyPitchPreserve sets preservesPitch and webkitPreservesPitch');
 }
 
+/* ---- AutoPilot ---- */
+{
+  const app = loadApp();
+  const { AutoPilot, SyncKit, KEYS, store } = app;
+  const d0 = '2026-12-23';
+
+  const st0 = AutoPilot.today(d0);
+  is([st0.day, st0.done, st0.allDone, AutoPilot.nextStep(st0)], [d0, 0, false, 'srs'],
+     'AutoPilot.today starts fresh with 0/4 done and nextStep = srs');
+
+  const r1 = AutoPilot.record('srs', 1, 2, { day: d0 });
+  is([r1.state.counts.srs, r1.state.steps.srs, r1.justCompleted, r1.nextStep], [1, false, false, 'srs'],
+     'AutoPilot.record increments toward threshold without prematurely completing');
+  const r2 = AutoPilot.record('srs', 1, 2, { day: d0 });
+  is([r2.state.steps.srs, r2.justCompleted, r2.nextStep], [true, true, 'drill'],
+     'AutoPilot.record completes step at threshold and advances nextStep');
+
+  const m2 = AutoPilot.markDone('drill', { day: d0 });
+  is([m2.state.steps.drill, m2.justCompleted, m2.nextStep], [true, true, 'read'],
+     'AutoPilot.markDone marks drill complete and advances to read');
+  const m3 = AutoPilot.markDone('read', { day: d0, readId: 'd-cafe' });
+  is([m3.state.readIds, m3.nextStep], [['d-cafe'], 'speak'],
+     'AutoPilot.markDone records readId and advances to speak');
+  const m4 = AutoPilot.markDone('speak', { day: d0 });
+  is([m4.state.done, m4.state.allDone, m4.justCompleted, m4.nextStep], [4, true, true, null],
+     'AutoPilot completes all 4 steps and nextStep becomes null');
+  is(SyncKit.entries()[0]?.why, "Completed Today's Auto-Plan (4/4)",
+     'AutoPilot auto-logs checkpoint when Today\'s Auto-Plan reaches 4/4');
+  const logCountAfter4 = SyncKit.entries().length;
+  AutoPilot.markDone('speak', { day: d0 });
+  is(SyncKit.entries().length, logCountAfter4,
+     'AutoPilot does not duplicate 4/4 log entry when already complete');
+
+  /* optimalPreset / isOptimal / applyOptimal */
+  const preset = AutoPilot.optimalPreset();
+  is([preset.mode, preset.fourGrade, preset.fonts, preset.sibBury, preset.newn, preset.maxRev],
+     ['mixed', true, true, true, 10, 50], 'AutoPilot.optimalPreset returns research-optimal defaults');
+  is(AutoPilot.isOptimal(), false, 'AutoPilot.isOptimal is false before applying preset');
+  store.set(KEYS.settings, { deck: 'Katakana' });
+  const applied = AutoPilot.applyOptimal();
+  is([applied.deck, AutoPilot.isOptimal()], ['Katakana', true],
+     'AutoPilot.applyOptimal preserves chosen deck and makes isOptimal() true');
+
+  /* pickNextWeakness */
+  is(AutoPilot.pickNextWeakness({ mixes: 2, slow: 5, lapses: 5 }).kind, 'mix', 'pickNextWeakness prioritizes mixes >= 2');
+  is(AutoPilot.pickNextWeakness({ mixes: 1, slow: 3, lapses: 5 }).kind, 'slow', 'pickNextWeakness picks slow >= 3 next');
+  is(AutoPilot.pickNextWeakness({ mixes: 0, slow: 2, lapses: 3 }).kind, 'lapses', 'pickNextWeakness picks lapses >= 3 next');
+  is([AutoPilot.pickNextWeakness({ day: '2026-12-22' }).kind, AutoPilot.pickNextWeakness({ day: '2026-12-23' }).kind].sort(),
+     ['conj', 'pitch'], 'pickNextWeakness alternates pitch and conj across consecutive days');
+
+  /* pickNextDialogue */
+  const dlgs = [
+    { id: 'd1', level: 1 },
+    { id: 'd2', level: 1 },
+    { id: 'd3', level: 2 },
+  ];
+  const covMap = { d1: 60, d2: 85, d3: 90 };
+  is(AutoPilot.pickNextDialogue(dlgs, (d) => ({ pct: covMap[d.id] }), [])?.id, 'd3',
+     'pickNextDialogue picks highest-coverage unread dialogue >= 75%');
+  is(AutoPilot.pickNextDialogue(dlgs, (d) => ({ pct: covMap[d.id] }), ['d3', 'd2'])?.id, 'd1',
+     'pickNextDialogue falls back to lowest-level unread when none >= 75%');
+  is(AutoPilot.pickNextDialogue(dlgs, (d) => ({ pct: covMap[d.id] }), ['d1', 'd2', 'd3'])?.id, 'd3',
+     'pickNextDialogue falls back to highest-coverage dialogue when all read');
+
+  /* backupDue: accepts BOTH numeric epoch strings AND ISO strings */
+  store.set(KEYS.days, { '2026-12-20': 10 });
+  is(AutoPilot.backupDue(14, 20), false, 'backupDue is false below minReviews threshold');
+  store.set(KEYS.days, { '2026-12-20': 25 });
+  is(AutoPilot.backupDue(14, 20), true, 'backupDue is true when never backed up and reviews >= minReviews');
+
+  const recentEpoch = String(Date.now() - 2 * DAYMS);
+  store.setRaw(KEYS.backup, recentEpoch);
+  is(AutoPilot.backupDue(14, 20), false, 'backupDue accepts recent numeric epoch string (not due)');
+
+  const staleEpoch = String(Date.now() - 20 * DAYMS);
+  store.setRaw(KEYS.backup, staleEpoch);
+  is(AutoPilot.backupDue(14, 20), true, 'backupDue flags stale numeric epoch string (>14d)');
+
+  /* explicit historic numeric epoch string parsing check */
+  store.setRaw(KEYS.backup, '1766500000000');
+  const daysSinceRef = (Date.now() - 1766500000000) / DAYMS;
+  is(AutoPilot.backupDue(14, 20), daysSinceRef > 14, 'backupDue parses explicit numeric epoch "1766500000000"');
+
+  const recentIso = new Date(Date.now() - 3 * DAYMS).toISOString();
+  store.setRaw(KEYS.backup, recentIso);
+  is(AutoPilot.backupDue(14, 20), false, 'backupDue accepts recent ISO timestamp string');
+
+  const staleIso = new Date(Date.now() - 30 * DAYMS).toISOString();
+  store.setRaw(KEYS.backup, staleIso);
+  is(AutoPilot.backupDue(14, 20), true, 'backupDue flags stale ISO timestamp string');
+
+  /* buildIcs: CRLF line endings, RRULE:FREQ=DAILY, #auto URL */
+  const ics = AutoPilot.buildIcs({ hour: 8, minute: 30 });
+  is([ics.includes('\r\n'), !/(?<!\r)\n/.test(ics)], [true, true], 'buildIcs uses strict CRLF line endings');
+  is([ics.includes('RRULE:FREQ=DAILY'), ics.includes('trainer.html#auto'), ics.includes('T083000')],
+     [true, true, true], 'buildIcs includes RRULE:FREQ=DAILY, #auto URL, and requested time');
+}
+
+/* ---- SyncKit: deterministic fingerprint, self-verifying sync codes, hashed ledger ---- */
+{
+  const app = loadApp();
+  const { SyncKit, KEYS, store } = app;
+
+  const payloadA = {
+    v: 7,
+    when: '2026-12-23T01:00:00.000Z',
+    prog: {
+      'hg-あ': { b: 4, d: T + 30 * DAYMS, s: 5, l: 0, st: 25, df: 4.5, lr: T },
+      'kt-ア': { b: 2, d: T + 4 * DAYMS, s: 2, l: 1, st: 4, df: 5.5, lr: T },
+    },
+    custom: [{ name: 'MyDeck', cards: [{ f: '日本', r: 'にほん', m: 'Japan' }], refs: ['hg-あ'] }],
+    days: { '2026-12-22': 12, '2026-12-23': 8 },
+    notes: { 'hg-あ': 'apple', 'kt-ア': 'axe' },
+    suspend: ['kt-ア', 'hg-あ'],
+    you: { name: 'Aki', country: 'Japan' },
+  };
+  const payloadB = {
+    v: 7,
+    when: '2026-12-23T23:59:59.000Z',
+    you: { country: 'Japan', name: 'Aki', job: '   ' },
+    suspend: ['hg-あ', 'kt-ア'],
+    notes: { 'kt-ア': 'axe', 'hg-あ': 'apple' },
+    days: { '2026-12-23': 8, '2026-12-22': 12 },
+    custom: [{ name: 'MyDeck', cards: [{ m: 'Japan', f: '日本', r: 'にほん' }], refs: ['hg-あ'] }],
+    prog: {
+      'kt-ア': { lr: T, df: 5.5, st: 4, l: 1, s: 2, d: T + 4 * DAYMS, b: 2 },
+      'hg-あ': { lr: T, df: 4.5, st: 25, l: 0, s: 5, d: T + 30 * DAYMS, b: 4 },
+    },
+  };
+  const hA = SyncKit.fingerprint(payloadA);
+  const hB = SyncKit.fingerprint(payloadB);
+  is([/^[0-9a-f]{8}$/.test(hA), hA === hB], [true, true],
+     'SyncKit.fingerprint returns deterministic 8-char hex invariant to key order and timestamps');
+
+  const payloadDiff = { ...payloadA, notes: { 'hg-あ': 'changed' } };
+  is(SyncKit.fingerprint(payloadDiff) !== hA, true,
+     'SyncKit.fingerprint changes when state content changes');
+
+  /* encodeSync -> decodeSync round-trip (bare code + full URL) */
+  const code = await SyncKit.encodeSync(payloadA);
+  is(/^KANA1\.(z1|u1)\.[0-9a-f]{8}\.[A-Za-z0-9_-]+$/.test(code), true,
+     'SyncKit.encodeSync emits KANA1.<mode>.<chk>.<b64url>');
+  const decBare = await SyncKit.decodeSync(code);
+  is([decBare.ok, decBare.hash, decBare.summary], [true, hA, { cards: 2, days: 2, notes: 2, decks: 1 }],
+     'SyncKit.decodeSync round-trips bare KANA1 code with matching hash and summary');
+
+  const built = await SyncKit.buildSyncLink(payloadA, 'https://quincyforbes.github.io/kana/trainer.html');
+  is([built.hash, built.url.startsWith('https://quincyforbes.github.io/kana/trainer.html#sync=KANA1.')],
+     [hA, true], 'SyncKit.buildSyncLink builds #sync= URL with matching hash');
+  const decUrl = await SyncKit.decodeSync(built.url);
+  is([decUrl.ok, decUrl.hash, decUrl.summary], [true, hA, { cards: 2, days: 2, notes: 2, decks: 1 }],
+     'SyncKit.decodeSync extracts and verifies full https://...#sync=... URL');
+
+  /* tampered checksum rejection */
+  const parts = code.split('.');
+  const badChk = (parts[2][0] === '0' ? '1' : '0') + parts[2].slice(1);
+  const decBadChk = await SyncKit.decodeSync(`${parts[0]}.${parts[1]}.${badChk}.${parts[3]}`);
+  is(decBadChk.ok, false, 'SyncKit.decodeSync rejects tampered checksum');
+
+  const badBody = parts[3].slice(0, -1) + (parts[3].slice(-1) === 'A' ? 'B' : 'A');
+  const decBadBody = await SyncKit.decodeSync(`${parts[0]}.${parts[1]}.${parts[2]}.${badBody}`);
+  is(decBadBody.ok, false, 'SyncKit.decodeSync rejects corrupted payload body');
+
+  /* malformed payload rejection */
+  is((await SyncKit.decodeSync('not-a-code')).ok, false, 'SyncKit.decodeSync rejects non-KANA1 strings');
+  const badJsonB64 = Buffer.from('{"hello":"world"}', 'utf8').toString('base64url');
+  const badJsonCode = `KANA1.u1.${SyncKit.hashStr('u1.' + badJsonB64)}.${badJsonB64}`;
+  is((await SyncKit.decodeSync(badJsonCode)).ok, false, 'SyncKit.decodeSync rejects non-Kana JSON payloads');
+
+  /* hashed progress ledger: log(), entries(), mergeLog() dedup & cap */
+  store.set(KEYS.progress, payloadA.prog);
+  store.set(KEYS.days, payloadA.days);
+  const e1 = SyncKit.log('Finished Hiragana', { streak: 4 });
+  is([e1.h, e1.why, e1.cards, e1.known, e1.streak], [SyncKit.fingerprint(), 'Finished Hiragana', 2, 1, 4],
+     'SyncKit.log records fingerprint, reason, card/known counts and streak');
+  is(SyncKit.entries().length, 1, 'SyncKit.entries reads persisted ledger');
+
+  const bulkA = Array.from({ length: 45 }, (_, i) => ({
+    h: SyncKit.hashStr('a' + i),
+    ts: new Date(Date.UTC(2026, 11, 1, 0, i)).toISOString(),
+    why: `Milestone A${i}`,
+    cards: i,
+    known: 0,
+    streak: 1,
+  }));
+  const bulkB = [
+    bulkA[0],
+    bulkA[1],
+    ...Array.from({ length: 30 }, (_, i) => ({
+      h: SyncKit.hashStr('b' + i),
+      ts: new Date(Date.UTC(2026, 11, 2, 0, i)).toISOString(),
+      why: `Milestone B${i}`,
+      cards: i + 10,
+      known: 2,
+      streak: 2,
+    })),
+  ];
+  const mergedLog = SyncKit.mergeLog(bulkA, bulkB);
+  is([mergedLog.length, mergedLog[0].why, Date.parse(mergedLog[0].ts) >= Date.parse(mergedLog[mergedLog.length - 1].ts)],
+     [60, 'Milestone B29', true], 'SyncKit.mergeLog deduplicates, sorts newest-first, and caps at 60');
+  is(SyncKit.mergeLog([bulkA[0]], [bulkA[0]]).length, 1, 'SyncKit.mergeLog deduplicates identical entries');
+}
+
 done();

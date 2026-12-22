@@ -28,6 +28,8 @@ const KEYS = {
   bury: "kanaTrainerBury.v1",           /* cards buried for today {day, ids}         */
   suspend: "kanaTrainerSuspend.v1",     /* permanently suspended card ids            */
   conj: "kanaGuideConj.v1",             /* conjugation weak-form tracker             */
+  daily: "kanaDailyPlan.v1",            /* today's 4-step Auto-Plan progress         */
+  log: "kanaTrainerLog.v1",             /* hashed progress & sync ledger             */
   voice: "kanaVoice.v1",                /* "f" | "m" (plain string)                  */
   audio: "kanaGuideAudio.v1",           /* {slow, rand}                              */
   theme: "kanaTheme.v1",                /* "light" | "dark" — owned by js/theme.js   */

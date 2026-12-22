@@ -367,6 +367,44 @@ const StudyView = (() => {
     }
     api.go = setSec;
 
+    let dlgFocusTimer = 0;
+    function focusDialogue(id) {
+      if ($("q") && $("q").value) $("q").value = "";
+      if (sp.readable) {
+        sp.readable = false;
+        store.set(KEYS.study, sp);
+        syncToggles();
+      }
+      if (typeof Dialogues !== "undefined" && typeof Dialogues.setLevel === "function") {
+        Dialogues.setLevel("all");
+      }
+      setSec("dialogues");
+      const rawId = id == null ? "" : String(id);
+      const safeId = typeof CSS !== "undefined" && typeof CSS.escape === "function"
+        ? CSS.escape(rawId) : rawId.replace(/["\\]/g, "\\$&");
+      const card = (rawId ? document.querySelector(`.dlg-card[data-dlg="${safeId}"]`) : null)
+        || document.querySelector("#dialogues .dlg-card:not([hidden])");
+      if (!card) return;
+      const lines = card.querySelector(".dlg-lines");
+      const hideBtn = card.querySelector("[data-dlg-hide]");
+      if (lines && lines.hidden) {
+        lines.hidden = false;
+        if (hideBtn) {
+          hideBtn.setAttribute("aria-pressed", "false");
+          hideBtn.textContent = "Hide lines";
+        }
+      }
+      document.querySelectorAll(".dlg-card.ap-focus").forEach((el) => el.classList.remove("ap-focus"));
+      card.classList.add("ap-focus");
+      clearTimeout(dlgFocusTimer);
+      dlgFocusTimer = setTimeout(() => card.classList.remove("ap-focus"), 2800);
+      const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+      requestAnimationFrame(() => {
+        card.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "center" });
+      });
+    }
+    api.focusDialogue = focusDialogue;
+
     /* build the dropdown: All, then optgroups in reading order */
     const groups = [...new Set(sections.map((s) => s.group))];
     $("qsec").innerHTML =
@@ -467,6 +505,6 @@ const StudyView = (() => {
     setSec(store.get(KEYS.studySec) || "all"); /* returning users land where they left off */
   }
 
-  const api = { render, wire, current: () => sec, refresh() {}, refreshFade() {} };
+  const api = { render, wire, current: () => sec, refresh() {}, refreshFade() {}, focusDialogue() {} };
   return api;
 })();

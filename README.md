@@ -4,9 +4,9 @@ Two self-contained, offline-friendly HTML apps for learning hiragana and katakan
 
 ## Pages
 
-- **[index.html](index.html)** — landing page linking the apps; returning learners see what's due, what's known and their streak.
+- **[index.html](index.html)** — landing page linking the apps; returning learners see what's due, what's known, their streak, and **Today's Auto-Plan** (a 4-step daily checklist: Daily reviews, Weakness / ear drill, Graded dialogue, Shadowing).
 - **[guide.html](guide.html)** — the learning guide: interactive gojūon chart with per-character mnemonics, KanjiVG stroke-order coaching, guided tracing and **Draw from Memory**, look-alike pairs (シ/ツ/ン/ソ, …), the four modifier rules (dakuten, handakuten, small ゃゅょ, small っ / ー), starter grammar with an interactive rule-based conjugation drill (ichidan, godan, deceptive `-る`, irregulars, `い`/`な` adjectives, category filters, hints and weak-form tracking), a pronunciation section (mora timing, vowel devoicing, pitch accent) with an active **HVPT pitch ear-trainer** and **mixed-rate minimal-pair** listening drill, and audio throughout. Practice itself lives in the trainer; the chart shades each square from your quiz record.
-- **[trainer.html](trainer.html)** — the practice app: survival phrases split one kana per box (with optional natural kanji + furigana and Tokyo pitch contours), **10 graded two-voice mini-dialogues** (Levels 1–3) with live comprehension coverage and checks, 30 survival kanji, single-script and combined kana charts, and a spaced-repetition quiz with separate decks for hiragana, katakana, combos, phrases, kanji and decks you build yourself. New cards are introduced before they are tested. Modes: flip, type the romaji/kana/kanji, listen & type, match ひらがな ↔ カタカナ, listen & pick the kana, fill-in-the-particle **Cloze**, **Build the sentence** word-tile assembly, and a mixed mode that varies the format with how well a card is known, plus a 60-second sprint, optional 4-grade FSRS (Again / Hard / Good / Easy), configurable desired retention and daily review cap, bury / sibling bury / suspend, response-time fluency tracking, vary-fonts practice, personal per-card memory notes, and a `?` keyboard-shortcut modal. A **Speak** tab does SRS-aware phrase shadowing (with auto-loop and 0.75× / 1.0× / 1.15× playback speeds) and **simultaneous dialogue shadowing**: hear a phrase or full dialogue, say it along with the voice, record yourself and compare. Study can fade the romaji under characters you have learned and show only the phrases you can already read. Progress saves to `localStorage`; export, replace-import, or **Merge** multi-device JSON backups under **Backup & reset** on the Quiz tab.
+- **[trainer.html](trainer.html)** — the practice app: survival phrases split one kana per box (with optional natural kanji + furigana and Tokyo pitch contours), **10 graded two-voice mini-dialogues** (Levels 1–3) with live comprehension coverage and checks, 30 survival kanji, single-script and combined kana charts, a sticky **Today's Auto-Plan** bar (with a one-tap research-optimal preset and a downloadable `.ics` daily 20-minute calendar reminder), and a spaced-repetition quiz with separate decks for hiragana, katakana, combos, phrases, kanji and decks you build yourself. New cards are introduced before they are tested. Modes: flip, type the romaji/kana/kanji, listen & type, match ひらがな ↔ カタカナ, listen & pick the kana, fill-in-the-particle **Cloze**, **Build the sentence** word-tile assembly, and a mixed mode that varies the format with how well a card is known, plus a 60-second sprint, optional 4-grade FSRS (Again / Hard / Good / Easy), configurable desired retention and daily review cap, bury / sibling bury / suspend, response-time fluency tracking, vary-fonts practice, personal per-card memory notes, and a `?` keyboard-shortcut modal. A **Speak** tab does SRS-aware phrase shadowing (with auto-loop and 0.75× / 1.0× / 1.15× playback speeds) and **simultaneous dialogue shadowing**: hear a phrase or full dialogue, say it along with the voice, record yourself and compare. Study can fade the romaji under characters you have learned and show only the phrases you can already read. Progress saves to `localStorage`; under **Backup, sync & reset** on the Quiz tab you can export/import/merge JSON backups, copy or paste **Hash-Based Device Sync** links/codes (`KANA1` self-verifying compressed links that open and merge automatically via `#sync=`), compare deterministic 8-char device state hashes, and log milestones in the **Hashed Progress Ledger**.
 - **[mnemonics.html](mnemonics.html)** — printable sheet: all 92 characters with both scripts' memory hooks, print-formatted.
 
 Every page shares one header (page links and a light/dark toggle). The theme follows the system setting until you pick one; the choice is remembered per browser. The site is installable and works offline — see [Offline](#offline).
@@ -23,6 +23,8 @@ js/site.js          shared header, toasts, service-worker registration, install 
 js/store.js         the one place that touches localStorage: keys, safe wrapper, audio prefs
 js/decks.js         personal decks + the "add to a deck" menu (shared by guide and trainer)
 js/srs.js           FSRS scheduler + record helpers (validation, id migration) — pure
+js/autopilot.js     Today's 4-step Auto-Plan, optimal preset, weakness/dialogue picker, .ics reminder
+js/sync.js          Hash-based device sync (FNV-1a fingerprint, KANA1 sync links/codes, progress ledger)
 js/kana-data.js     shared syllabary tables + per-sound guide content
 js/pitch-data.js    pitch accent per word (generated by tools/gen_pitch.mjs — CC BY-SA 4.0)
 js/phrase-kanji.js  natural kanji + furigana spellings and Cloze particle slots for built-in phrases
@@ -41,7 +43,7 @@ js/trainer-cards.js     CARDS (in the order they are introduced), built-in decks
 js/trainer-session.js   Srs + QuizSession: the quiz engine, no DOM
 js/trainer-ui.js        DOM helpers, speech, play-all
 js/dialogues.js         10 graded mini-dialogues (Levels 1–3, coverage, two-voice scenes + checks)
-js/trainer-panels.js    Backup & reset (export/import/merge), My decks (CSV + Obsidian MD), Offline audio
+js/trainer-panels.js    Backup, sync & reset (export/import/merge, KANA1 sync, ledger), My decks, Offline & .ics
 js/trainer-study.js / trainer-quiz.js / trainer-shadow.js / trainer-progress.js   the four views
 js/trainer.js           view switching + start-up
 
@@ -140,6 +142,8 @@ The first four load the app's DOM-free scripts through `tools/load-app.mjs` and 
 | `kanaGuidePanel.v1` | last guide panel |
 | `kanaGuideMode.v1` | guide script display mode (`both` / `hira` / `kata`) |
 | `kanaGuideConj.v1` | conjugation drill weak-form weights `{"base|target": weight}` |
+| `kanaDailyPlan.v1` | today's 4-step Auto-Plan progress `{day, steps, counts, readIds}` |
+| `kanaTrainerLog.v1` | hashed progress & sync checkpoint ledger (up to 60 entries `[{h, ts, why, cards, known, streak}]`) |
 | `kanaVoice.v1`, `kanaGuideAudio.v1` | voice (`f`/`m`) and shared audio prefs `{slow, rand}` |
 | `kanaTheme.v1` | `light` / `dark`; absent = follow the system |
 

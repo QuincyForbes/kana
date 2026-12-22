@@ -42,7 +42,7 @@ function updateDueBadge(){
 let modeInitialized = false;
 /* keepFocus: the switch came from a tab itself (click or arrow keys), so
    focus stays there; any other switch moves it into the new panel.          */
-function setMode(mode, { keepFocus = false, force = false } = {}) {
+function setMode(mode, { keepFocus = false, force = false, skipStart = false } = {}) {
   if (modeInitialized && mode === currentMode && !force) return;
   if (typeof DeckMenu !== "undefined" && typeof DeckMenu.close === "function") DeckMenu.close();
   currentMode = mode;
@@ -59,9 +59,9 @@ function setMode(mode, { keepFocus = false, force = false } = {}) {
   if (typeof Dialogues !== "undefined") Dialogues.stop();
   if (mode !== "quiz") Quiz.leave();
   if (mode !== "shadow") Shadow.stop();
-  if (mode === "quiz") Quiz.start();
+  if (mode === "quiz" && !skipStart) Quiz.start();
   if (mode === "study") StudyView.refresh();
-  if (mode === "shadow") Shadow.start();
+  if (mode === "shadow" && !skipStart) Shadow.start();
   if (mode === "progress") Progress.render();
   syncHash();
   if (modeInitialized) window.scrollTo({ top: 0, behavior: "instant" });
@@ -73,25 +73,251 @@ function setMode(mode, { keepFocus = false, force = false } = {}) {
   modeInitialized = true;
 }
 
+/* ------------------------- Auto-Pilot daily plan ------------------------- */
+const AP_BAR_KEY = "kanaAutoBar.v1";
+const AP_STEPS = [
+  ["srs", "1", "Reviews"],
+  ["drill", "2", "Drill"],
+  ["read", "3", "Read"],
+  ["speak", "4", "Speak"],
+];
+
+function computeWeaknesses() {
+  const g = Confuse.glyphs();
+  const mixCards = CARDS.filter((c) =>
+    c.type === "char" && !QuizSession.isSuspended(c.id)
+    && (g.has(c.char) || g.has(H2K[c.char] || K2H[c.char] || ""))
+  );
+  const mixPairs = typeof Confuse.top === "function" ? Confuse.top(10) : Confuse.pairs().slice(0, 10);
+  const mixes = mixCards.length ? mixPairs.length : 0;
+  const slowCards = typeof QuizSession.slowKnown === "function" ? QuizSession.slowKnown(2500) : [];
+  const lapsedCards = CARDS
+    .filter((c) => (Srs.record(c.id)?.l || 0) >= 3 && !QuizSession.isSuspended(c.id))
+    .sort((a, b) => (Srs.record(b.id)?.l || 0) - (Srs.record(a.id)?.l || 0));
+  return {
+    mixes,
+    slow: slowCards.length,
+    lapses: lapsedCards.length,
+    mixCards,
+    slowCards,
+    lapsedCards,
+  };
+}
+
+function renderAutoBar() {
+  const bar = $("ap-bar");
+  if (!bar) return;
+  if (typeof AutoPilot === "undefined") {
+    bar.hidden = true;
+    return;
+  }
+  bar.hidden = false;
+  const state = AutoPilot.today();
+  const next = AutoPilot.nextStep(state);
+  const sum = $("ap-summary");
+  if (sum) sum.textContent = state.allDone ? "Today's plan · 4/4 ✓" : `Today's plan · ${state.done}/4`;
+
+  for (const [step, num, label] of AP_STEPS) {
+    const chip = bar.querySelector(`[data-ap-step="${step}"]`);
+    if (!chip) continue;
+    const isDone = !!state.steps?.[step];
+    const isNext = step === next;
+    chip.classList.toggle("done", isDone);
+    chip.classList.toggle("next", isNext);
+    if (isNext) chip.setAttribute("aria-current", "step");
+    else chip.removeAttribute("aria-current");
+    chip.setAttribute("aria-label", `${num}. ${label}${isDone ? " — completed" : isNext ? " — up next" : ""}`);
+    const mark = chip.querySelector(".ap-mark");
+    if (mark) mark.textContent = isDone ? "✓" : num;
+  }
+
+  const go = $("ap-go");
+  if (go) {
+    let goText = "✓ Today's plan done";
+    if (next === "srs") {
+      goText = state.done === 0 ? "Start: Daily reviews →" : "Next: Daily reviews →";
+    } else if (next === "drill") {
+      const { mixes, slow, lapses } = computeWeaknesses();
+      const pick = AutoPilot.pickNextWeakness({ mixes, slow, lapses });
+      const drillLabel = {
+        mix: "Next: Drill mix-ups →",
+        slow: "Next: Drill slow recalls →",
+        lapses: "Next: Drill lapses →",
+        pitch: "Next: Pitch drill →",
+        conj: "Next: Conjugation drill →",
+      }[pick?.kind];
+      goText = drillLabel || "Next: Weakness drill →";
+    } else if (next === "read") {
+      goText = "Next: Read dialogue →";
+    } else if (next === "speak") {
+      goText = "Next: Shadowing →";
+    }
+    go.textContent = goText;
+    go.classList.toggle("all-done", !next);
+  }
+
+  const backup = $("ap-backup");
+  if (backup) backup.hidden = !AutoPilot.backupDue();
+}
+
+function runAutoStep(step) {
+  if (step === "next") {
+    if (typeof AutoPilot === "undefined") { setMode("quiz"); return; }
+    const next = AutoPilot.nextStep(AutoPilot.today());
+    if (!next) {
+      toast("Today's 4-step plan is complete!");
+      if (!modeInitialized) setMode("progress");
+      return;
+    }
+    return runAutoStep(next);
+  }
+  if (step === "srs") {
+    let switched = false;
+    if (QuizSession.stats().due === 0 && QuizSession.settings.deck !== "All decks") {
+      const now = Date.now();
+      const allDue = CARDS.some((c) =>
+        !QuizSession.isSuspended(c.id) && !QuizSession.isBuried(c.id) && isDueRecord(Srs.record(c.id), now)
+      );
+      if (allDue) {
+        Quiz.setDeck("All decks");
+        switched = true;
+      }
+    }
+    const wasPractice = QuizSession.state.practice;
+    if (wasPractice) {
+      QuizSession.state.practice = false;
+      QuizSession.state.force = null;
+      QuizSession.state.current = null;
+    }
+    setMode("quiz", { force: switched || wasPractice || !QuizSession.state.current });
+    return;
+  }
+  if (step === "drill") {
+    const { mixes, slow, lapses, mixCards, slowCards, lapsedCards } = computeWeaknesses();
+    const pick = typeof AutoPilot !== "undefined"
+      ? AutoPilot.pickNextWeakness({ mixes, slow, lapses })
+      : { kind: mixes ? "mix" : slow ? "slow" : lapses ? "lapses" : "pitch", href: "guide.html#/pron" };
+    if (pick?.kind === "mix" && mixCards.length) {
+      const mode = mixCards.some((c) => H2K[c.char] || K2H[c.char]) ? "match" : "hear";
+      Quiz.drillCards(shuffle([...mixCards]), { mode });
+      setMode("quiz", { force: true });
+      return;
+    }
+    if (pick?.kind === "slow" && slowCards.length) {
+      Quiz.drillCards(slowCards.slice(0, 12));
+      setMode("quiz", { force: true });
+      return;
+    }
+    if (pick?.kind === "lapses" && lapsedCards.length) {
+      Quiz.drillCards(lapsedCards.slice(0, 15));
+      setMode("quiz", { force: true });
+      return;
+    }
+    if (pick?.href) {
+      location.href = pick.href;
+      return;
+    }
+    setMode("quiz");
+    return;
+  }
+  if (step === "read") {
+    const readIds = typeof AutoPilot !== "undefined" ? (AutoPilot.today().readIds || []) : [];
+    const dlg = typeof AutoPilot !== "undefined" && typeof DIALOGUES !== "undefined" && typeof Dialogues !== "undefined"
+      ? AutoPilot.pickNextDialogue(DIALOGUES, Dialogues.coverage, readIds)
+      : (typeof DIALOGUES !== "undefined" ? DIALOGUES[0] : null);
+    setMode("study");
+    if (dlg && typeof StudyView.focusDialogue === "function") StudyView.focusDialogue(dlg.id);
+    else StudyView.go("dialogues");
+    return;
+  }
+  if (step === "speak") {
+    const readIds = typeof AutoPilot !== "undefined" ? (AutoPilot.today().readIds || []) : [];
+    const dlg = typeof AutoPilot !== "undefined" && typeof DIALOGUES !== "undefined" && typeof Dialogues !== "undefined"
+      ? AutoPilot.pickNextDialogue(DIALOGUES, Dialogues.coverage, readIds)
+      : null;
+    setMode("shadow", { skipStart: true });
+    if (typeof Shadow.startAuto === "function") Shadow.startAuto(dlg?.id);
+    else Shadow.start();
+  }
+}
+
+function wireAutoBar() {
+  const bar = $("ap-bar");
+  if (!bar) return;
+  const setCollapsed = (min) => {
+    bar.classList.toggle("collapsed", min);
+    const tog = $("ap-toggle");
+    if (tog) {
+      tog.setAttribute("aria-expanded", String(!min));
+      tog.setAttribute("aria-label", min ? "Show today's plan" : "Hide today's plan");
+      tog.title = min ? "Expand today's plan" : "Collapse today's plan";
+      tog.textContent = min ? "+" : "−";
+    }
+  };
+  setCollapsed(store.getRaw(AP_BAR_KEY) === "min");
+  bar.addEventListener("click", (e) => {
+    const chip = e.target.closest("[data-ap-step]");
+    if (chip) {
+      runAutoStep(chip.dataset.apStep);
+      return;
+    }
+    if (e.target.closest("#ap-go")) {
+      runAutoStep("next");
+      return;
+    }
+    if (e.target.closest("#ap-backup")) {
+      setMode("quiz");
+      const panel = $("qdata");
+      if (panel) panel.open = true;
+      const exp = $("qexport");
+      if (exp) {
+        const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+        requestAnimationFrame(() => {
+          exp.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "center" });
+          exp.focus({ preventScroll: true });
+        });
+      }
+      return;
+    }
+    if (e.target.closest("#ap-toggle")) {
+      const nextMin = !bar.classList.contains("collapsed");
+      setCollapsed(nextMin);
+      store.setRaw(AP_BAR_KEY, nextMin ? "min" : "");
+    }
+  });
+  window.addEventListener("kana:daily", renderAutoBar);
+}
+
 /* ------------------------------- Init ------------------------------------ */
-/* #quiz, #quiz/<deck>, #progress, #study/s5 — read before wiring, which
-   rewrites the hash                                                         */
+/* #quiz, #quiz/<deck>, #progress, #study/s5, #auto, #drill/weak, #read/next,
+   #shadow/ready — read before wiring, which rewrites the hash               */
 /* The app restores its own place (view, section, card), so the browser must
    not also restore a scroll offset — or jump to an element named by the
    hash, which is why the view panels are #view-quiz, not #quiz.            */
 if ("scrollRestoration" in history) history.scrollRestoration = "manual";
 const MODES = ["study", "quiz", "shadow", "progress"];
-const readHash = () => location.hash.slice(1).split("/").map(safeDecode);
-const [hashMode, hashArg, hashSub] = readHash();
-const hashSec = hashMode === "study" ? hashArg : null;
-if (hashMode === "quiz" && hashArg) Quiz.setDeck(hashArg);
-if (hashMode === "quiz" && hashSub) Quiz.setQuizMode(hashSub);
+const parseHash = () => {
+  const raw = location.hash.slice(1);
+  if (raw.startsWith("sync=")) {
+    return { sync: safeDecode(raw.slice(5)) };
+  }
+  const [mode, arg, sub] = raw.split("/").map(safeDecode);
+  if (mode === "auto") return { auto: "next" };
+  if (mode === "drill" && arg === "weak") return { auto: "drill" };
+  if (mode === "read" && arg === "next") return { auto: "read" };
+  if (mode === "shadow" && arg === "ready") return { auto: "speak" };
+  return { mode, arg, sub };
+};
+const initialHash = parseHash();
+if (initialHash.mode === "quiz" && initialHash.arg) Quiz.setDeck(initialHash.arg);
+if (initialHash.mode === "quiz" && initialHash.sub) Quiz.setQuizMode(initialHash.sub);
 StudyView.render();
 StudyView.wire();
 if (typeof Dialogues !== "undefined") Dialogues.wire();
 Quiz.wire();
 Progress.wire();
 Shadow.wire();
+wireAutoBar();
 document.querySelectorAll(".tab").forEach((t) => (t.onclick = () => setMode(t.dataset.mode, { keepFocus: true })));
 /* arrow keys walk the tabs, Home/End jump to the ends */
 document.querySelectorAll('[role="tablist"]').forEach((list) => list.addEventListener("keydown", (e) => {
@@ -104,18 +330,36 @@ document.querySelectorAll('[role="tablist"]').forEach((list) => list.addEventLis
   setMode(t.dataset.mode, { keepFocus: true });
   t.focus();
 }));
-if (hashSec) StudyView.go(hashSec);
-setMode(MODES.includes(hashMode) ? hashMode : "study");
-updateDueBadge();
-document.addEventListener("visibilitychange", () => { if (!document.hidden) updateDueBadge(); });
-window.addEventListener("hashchange", () => {
-  const [m, arg, sub] = readHash();
+function applyHash(parsed, { initial = false } = {}) {
+  if (parsed.sync) {
+    history.replaceState(null, "", "#quiz");
+    setMode("quiz");
+    if (typeof QuizPanels !== "undefined" && typeof QuizPanels.handleSyncHash === "function") {
+      QuizPanels.handleSyncHash(parsed.sync);
+    }
+    return;
+  }
+  if (parsed.auto) {
+    runAutoStep(parsed.auto);
+    return;
+  }
+  const { mode: m, arg, sub } = parsed;
+  if (initial) {
+    if (m === "study" && arg) StudyView.go(arg);
+    setMode(MODES.includes(m) ? m : "study");
+    return;
+  }
   if (!MODES.includes(m)) return;
   if (m === "quiz" && arg) Quiz.setDeck(arg);
   if (m === "quiz" && sub) Quiz.setQuizMode(sub);
   if (m !== currentMode || (m === "quiz" && (arg || sub))) setMode(m, { force: m === "quiz" && !!(arg || sub) });
   if (m === "study" && arg && arg !== StudyView.current()) StudyView.go(arg);
-});
+}
+applyHash(initialHash, { initial: true });
+renderAutoBar();
+updateDueBadge();
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { updateDueBadge(); renderAutoBar(); } });
+window.addEventListener("hashchange", () => applyHash(parseHash()));
 
 /* Prune removed custom deck names from DECK_ORDER after another tab updates
    KEYS.custom (decks.js already reloaded Decks on the same storage event). */
@@ -142,18 +386,30 @@ window.addEventListener("storage", (e) => {
     Shadow.syncPrefs?.();
     return;
   }
+  if ((KEYS.daily && e.key === KEYS.daily) || e.key === KEYS.backup) {
+    renderAutoBar();
+    return;
+  }
+  if ((KEYS.log && e.key === KEYS.log) || e.key === KEYS.notes || e.key === KEYS.you) {
+    if (typeof QuizPanels !== "undefined") QuizPanels.refreshSync?.();
+    return;
+  }
   if (e.key === KEYS.confuse) {
     if (typeof Confuse.reload === "function") Confuse.reload();
     if (currentMode === "progress") Progress.render();
+    renderAutoBar();
     return;
   }
   if (e.key === KEYS.custom) {
     syncCustomDeckOrder();
     if (currentMode === "progress") Progress.render();
+    if (typeof QuizPanels !== "undefined") QuizPanels.refreshSync?.();
     return;
   }
   if (e.key === KEYS.days) {
     if (currentMode === "progress") Progress.render();
+    renderAutoBar();
+    if (typeof QuizPanels !== "undefined") QuizPanels.refreshSync?.();
     return;
   }
   if (e.key === KEYS.bury || e.key === KEYS.suspend) {
@@ -163,6 +419,8 @@ window.addEventListener("storage", (e) => {
     updateDueBadge();
     Quiz.refresh(changed);
     if (currentMode === "progress") Progress.render();
+    renderAutoBar();
+    if (typeof QuizPanels !== "undefined") QuizPanels.refreshSync?.();
     return;
   }
   if (e.key === null) {
@@ -179,6 +437,8 @@ window.addEventListener("storage", (e) => {
     Quiz.refresh(changed);
     if (currentMode === "study") StudyView.refresh();
     if (currentMode === "progress") Progress.render();
+    renderAutoBar();
+    if (typeof QuizPanels !== "undefined") QuizPanels.refreshSync?.();
     return;
   }
   if (e.key !== KEYS.progress) return;
@@ -187,6 +447,8 @@ window.addEventListener("storage", (e) => {
   Quiz.refresh();
   if (currentMode === "study") StudyView.refresh();
   if (currentMode === "progress") Progress.render();
+  renderAutoBar();
+  if (typeof QuizPanels !== "undefined") QuizPanels.refreshSync?.();
 });
 
 /* the study bar wraps to two rows on narrow screens — section headings
